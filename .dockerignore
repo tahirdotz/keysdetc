@@ -7,3 +7,10 @@ build
 certs
 .env
 **/__pycache__
+.keysdetc-backup.key
+restored-keysdetc
+deploy
+**/agent.yaml
+**/*.pem
+**/key.bin
+**/*.db*

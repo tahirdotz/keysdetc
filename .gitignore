@@ -18,3 +18,7 @@ certs/
 *.pem
 comparisons/
 exports/
+.keysdetc-backup.key
+/restored-keysdetc/
+/deploy/hr-server/backups/
+/deploy/hr-server/pgdata/

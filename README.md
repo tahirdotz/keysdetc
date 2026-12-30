@@ -18,6 +18,36 @@ buffer on exit. No Windows desktop, live server, Docker or credentials are neede
 To try a different sample, run `bash simulate.sh --bursts 100 --seed 42`.
 For a local run, use Bash, Python 3.11+ and Node.js 20+.
 
+### Restore the encrypted backup
+
+The simulation above works without this backup. `deploy/keysdetc-backup.tar.gpg`
+contains the deployment environment, TLS certificate and private key, laptop
+configuration and certificate, and a synthetic SQLite buffer with its key.
+The buffer contains 60 simulated chunks. No production database is included.
+
+Keep the separate `.keysdetc-backup.key` file in a password manager or another
+secure location. Git does not store it. To restore on a trusted machine with
+GnuPG installed, place the key in the repository root and run these commands
+from that directory in Bash. They create a new private directory and leave
+the active deployment untouched.
+
+```bash
+(
+  set -e
+  umask 077
+  mkdir restored-keysdetc
+  gpg --batch --pinentry-mode loopback --no-symkey-cache \
+    --passphrase-file .keysdetc-backup.key \
+    --output restored-keysdetc/backup.tar --decrypt deploy/keysdetc-backup.tar.gpg
+  tar -xf restored-keysdetc/backup.tar -C restored-keysdetc
+  rm restored-keysdetc/backup.tar
+)
+```
+
+The files under `restored-keysdetc/` are now unencrypted. Keep them private.
+The deployment files are under `deploy/hr-server/` and the test buffer is
+under `simulation/` inside the restore directory.
+
 **Build status**
 
 | Phase | What | State |
