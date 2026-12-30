@@ -1,0 +1,37 @@
+KeySDetc typing-rhythm study - what this program does
+
+This is a voluntary proof of concept. It learns the RHYTHM of your typing so
+that, later, the bank's software could notice when somebody else is typing in
+your session. Taking part is your choice and you can stop at any time.
+
+WHAT IS RECORDED
+ - How long each key is held down and the time between two key presses.
+ - A coarse keyboard ZONE for each key (for example "left hand, top row",
+   "space", "a digit"). Never the key itself.
+ - The kind of application you were typing in (for example "office",
+   "messaging", "browser"). Never the window title, web address or file name.
+ - Whether the keyboard was in English or Bangla mode.
+ - The records are shuffled before they are saved, so the order in which you
+   typed is not kept.
+
+WHAT IS NEVER RECORDED
+ - Which keys or what text you typed. It cannot be rebuilt from the data.
+ - Anything typed in a password field, a login/OTP page or a password manager.
+ - Keyboard shortcuts and pastes (Ctrl+C, Ctrl+V, Alt+Tab ...).
+ - Screenshots, clipboard, files, web history, mouse activity, window titles.
+
+YOUR CONTROLS (tray icon near the clock)
+ - Green icon = recording. Grey icon = paused.
+ - Pause / Resume whenever you like, for as long as you like.
+ - "Delete my data" removes everything collected about you, on this PC and on
+   the study server.
+ - "Exit" stops the program.
+
+DURING THE STUDY
+ - The program never blocks you, locks your PC or stops your work.
+ - The data is used only to evaluate this technique. It is not used for
+   performance appraisal, attendance or discipline.
+ - If someone else needs to use your PC, press Pause first.
+
+By ticking the box and pressing "I agree" you consent to the collection
+described above.

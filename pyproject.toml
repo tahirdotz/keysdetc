@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "keysdetc"
+version = "0.1.0"
+description = "App-agnostic keystroke-dynamics authentication PoC"
+requires-python = ">=3.11"
+dependencies = ["pyyaml>=6", "cryptography>=42", "requests>=2.31"]
+
+[project.optional-dependencies]
+# Windows agent runtime
+agent = [
+  "psutil>=5.9",
+  "pystray>=0.19",
+  "Pillow>=10",
+  "comtypes>=1.4; sys_platform == 'win32'",
+]
+server = [
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+  "sqlalchemy>=2.0",
+  "alembic>=1.13",
+  "psycopg[binary]>=3.1",
+]
+build = ["pyinstaller>=6"]
+dev = ["pytest>=8", "httpx>=0.27"]
+# Offline analysis reads the server database directly; no extra libraries of its own.
+analysis = ["sqlalchemy>=2.0", "psycopg[binary]>=3.1"]
+
+[project.scripts]
+keysdetc-agent = "keysdetc.agent.main:main"
+keysdetc-server = "keysdetc.server.cli:main"
+keysdetc-analyze = "keysdetc.analysis.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"keysdetc.agent" = ["categories.yaml", "agent.example.yaml", "consent_text.txt"]
+"keysdetc.server" = ["migrations/*.py", "migrations/*.mako", "migrations/versions/*.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

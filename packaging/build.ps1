@@ -1,0 +1,56 @@
+# Build (and optionally sign) the agent. Run from the project folder on Windows with Python 3.11 or newer.
+#   powershell -ExecutionPolicy Bypass -File packaging\build.ps1
+#   ... -SkipTests                 skip the self-test (only if it fails for a reason you understand)
+#   ... -CertThumbprint <sha1>     sign with a code-signing certificate from your certificate store
+param([string]$CertThumbprint = "", [string]$TimestampUrl = "http://timestamp.digicert.com", [switch]$SkipTests)
+
+# Pick an installed Python 3.11+ (older, well-tested versions first). Probed via cmd so a missing
+# version does not raise a PowerShell error.
+$pyver = $null
+foreach ($v in "3.12", "3.11", "3.13", "3.14", "3.15") {
+    cmd /c "py -$v -c pass >nul 2>&1"
+    if ($LASTEXITCODE -eq 0) { $pyver = $v; break }
+}
+if (-not $pyver) {
+    Write-Host "Python 3.11 or newer was not found. Install it from python.org (tick 'Add python.exe to PATH'), then run this again." -ForegroundColor Red
+    exit 1
+}
+Write-Host "Using Python $pyver"
+$ErrorActionPreference = "Stop"
+function Check($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed - send the lines above to the developer" } }
+
+if (-not (Test-Path .venv-win\Scripts\python.exe)) {
+    if (Test-Path .venv-win) { Remove-Item -Recurse -Force .venv-win }   # left over from a failed run
+    py "-$pyver" -m venv .venv-win; Check "creating the Python environment"
+}
+.\.venv-win\Scripts\python -m pip install -q --upgrade pip; Check "updating pip"
+.\.venv-win\Scripts\python -m pip install -q -e ".[agent,build,dev]"; Check "installing the libraries"
+if (-not $SkipTests) {
+    # agent tests only: the server tests need PostgreSQL-side libraries that are not part of the agent
+    .\.venv-win\Scripts\python -m pytest -q tests\agent
+    if ($LASTEXITCODE -ne 0) { throw "self-test failed - not building (re-run with -SkipTests to build anyway)" }
+}
+.\.venv-win\Scripts\pyinstaller packaging\keysdetc-agent.spec --noconfirm --distpath dist --workpath build; Check "building the program"
+Copy-Item src\keysdetc\agent\agent.example.yaml dist\KeySDetc\agent.example.yaml
+Copy-Item src\keysdetc\agent\categories.yaml   dist\KeySDetc\categories.yaml
+Copy-Item packaging\install.ps1, packaging\uninstall.ps1, packaging\install.cmd, packaging\uninstall.cmd dist\KeySDetc\
+# ready-made settings for the office pilot server (server address, enrollment code, its certificate)
+if (Test-Path deploy\hr-server\for-laptops\agent.yaml) {
+    Copy-Item deploy\hr-server\for-laptops\agent.yaml, deploy\hr-server\for-laptops\cert.pem dist\KeySDetc\
+    Write-Host "Included agent.yaml + cert.pem for the company server."
+} else {
+    Write-Host "No deploy\hr-server\for-laptops\agent.yaml - the agent will run local-only until you add one."
+}
+
+if ($CertThumbprint) {
+    $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
+    if (-not $signtool) { throw "signtool.exe not found - install the Windows SDK" }
+    foreach ($exe in "dist\KeySDetc\keysdetc-agent.exe", "dist\KeySDetc\keysdetc-agentc.exe") {
+        & $signtool sign /sha1 $CertThumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 $exe
+        if ($LASTEXITCODE -ne 0) { throw "signing failed: $exe" }
+    }
+    Write-Host "Signed."
+} else {
+    Write-Host "Not signed (fine for the pilot: each laptop's owner allows it once)."
+}
+Write-Host "Done: dist\KeySDetc"

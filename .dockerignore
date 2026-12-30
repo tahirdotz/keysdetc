@@ -1,0 +1,9 @@
+.venv
+.venv-win
+.git
+tests
+dist
+build
+certs
+.env
+**/__pycache__

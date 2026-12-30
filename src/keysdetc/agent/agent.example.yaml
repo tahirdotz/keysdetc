@@ -1,0 +1,17 @@
+# Copy to agent.yaml next to keysdetc-agent.exe (or into %LOCALAPPDATA%\KeySDetc).
+# Leave server_url empty to run local-only (nothing leaves the machine).
+server_url: ""              # e.g. https://keysdetc.bank.local:8443
+enrollment_code: ""         # given to you by the PoC admin
+tls_verify: cert.pem        # the server's certificate file, placed in this same folder (or true / a full path)
+upload_interval_s: 180
+
+# "bag"     = shuffled digraph records, typing order destroyed (default, private)
+# "ordered" = raw (t_down, t_up, zone) sequences as in the original spec.
+#             Text can be partly inferred from ordered zones - do not use with real staff.
+event_format: bag
+chunk_min_records: 64
+
+burst_gap_ms: 1500
+min_burst_keys: 15
+unknown_password_policy: drop   # drop | allow
+rehook_interval_s: 60

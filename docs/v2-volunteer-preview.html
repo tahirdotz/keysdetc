@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>KeySDetc · Typing exercise</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f9;color:#152b40;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:32px 20px}
+header,.row,.controls,.head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin-bottom:26px}header strong{font-size:21px;letter-spacing:-.7px}
+header strong span{color:#057562}small,.label{font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+small{color:#555271;background:#eae9f5;padding:6px 11px;border-radius:6px}
+section{background:white;border:1px solid #dde4eb;border-radius:16px;padding:22px;box-shadow:0 3px 7px #10243a04}
+h1,h2,p{margin:0}h1{font-size:clamp(22px,4vw,30px);letter-spacing:-.03em}h2{font-size:20px;letter-spacing:-.02em}
+p,footer{color:#526477}p{margin-top:6px}
+#state{padding:6px 13px;background:#eef2f6;border-radius:24px;font-weight:650;font-size:14px}
+#state:before{content:"";display:inline-block;background:currentColor;border-radius:50%;width:8px;height:8px;margin-right:8px}
+#state.active{color:#01614f;background:#d6f7ef}#state.wait{color:#885419;background:#fff0cf}
+#sample{margin:20px 0;background:#122f44;border-radius:12px;padding:20px;color:#e6eff9}
+#sample:focus{outline:3px solid #008b7e;outline-offset:3px}
+mark{background:#ffdf88;color:#122f44;border-radius:3px}
+#sample .label{color:#abc7d7}
+#phrase{font:clamp(18px,3.8vw,29px)/1.55 ui-monospace,monospace;margin:16px 0;white-space:pre-wrap}
+#seen{color:#61e6c3}#rest{color:#bbcfdf}
+progress{width:100%;height:6px;border:0;display:block;appearance:none}
+progress::-webkit-progress-bar{background:#34546b}progress::-webkit-progress-value{background:#61e6c3}
+.controls{justify-content:flex-start;gap:8px}
+button{font:600 15px system-ui;padding:11px 19px;border-radius:8px;border:1px solid #c2ccda;background:white;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid #5e8ff3;outline-offset:3px}
+button:enabled:hover{box-shadow:0 0 0 2px #568aa050}
+button:disabled{opacity:.43;cursor:default}
+#start{background:#006d60;color:white;border-color:#006d60}
+#clear{margin-left:auto;color:#a33434}
+#hint{font-size:14px;margin-top:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0;align-items:start}
+.label{color:#067565;margin-bottom:6px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:7px 0;border-bottom:1px solid #edf1f6}
+th:first-child,td:first-child{text-align:left}
+th{font-size:12px;color:#5c6b7d}td:first-child{font-weight:600}
+footer{font-size:14px;padding:0 4px 20px}
+@media(max-width:650px){.grid{grid-template-columns:1fr}main{padding:18px 12px}section{padding:16px}#clear{margin-left:0}button{padding:10px 12px}}
+.rounds{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:15px 0 0}
+.rounds span{padding:6px 10px;border-radius:6px;background:#f1f4f8;color:#617186;font-size:14px}
+.rounds .current{color:#07564f;background:#d9f2ee;font-weight:700}
+.rounds .done{color:#136a62;background:#ebf8f6}
+#sample{margin:14px 0}
+#phrase{margin:10px 0}
+.score{display:block;font-size:30px;letter-spacing:-1px;font-weight:700;color:#006d60;font-variant-numeric:tabular-nums}
+#v2 .score,#v2 .label{color:#5843aa}
+.equation{font-size:14px;line-height:1.6;margin-top:10px;background:#f3f6fa;padding:12px;border-radius:9px;white-space:pre-line;font-variant-numeric:tabular-nums}
+td:last-child{font-weight:650}
+.grid section{min-width:0}
+.scroll{overflow-x:auto}
+table{white-space:nowrap;font-size:13px}
+td+td,th+th{padding-left:6px}
+.formulas{margin:15px 0;font-size:15px}
+.formulas strong{color:#152b40}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+</style>
+<main>
+<header><strong>KeyS<span>Detc</span> / Typing exercise</strong><small>Local only</small></header>
+<section>
+<div class="head"><h1>Compare your typing</h1><span role="status" id="state">Ready</span></div>
+<p>Type the same sentence <b>three times</b>. The first two rounds set your reference. Round 3 tests how close you are. Use the top row for numbers.</p>
+<div class="rounds" id="steps"><span>1 · Learn</span><span>2 · Learn</span><span>3 · Compare</span></div>
+<div id="sample" tabindex="-1" role="group" aria-label="Typing exercise" aria-describedby="phrase hint">
+<div class="row"><span class="label" id="round">Type this sentence</span><span id="count"></span></div>
+<div id="phrase"><span id="seen"></span><mark id="next"></mark><span id="rest"></span></div>
+<progress id="bar" value="0" aria-label="Typing progress"></progress>
+</div>
+<div class="controls">
+<button id="start">Start</button><button id="pause" disabled>Pause</button><button id="stop" disabled>Stop</button><button id="clear" disabled>Clear results</button>
+</div>
+<p id="hint" aria-live="polite"></p>
+</section>
+<div class="grid">
+<section id="v1">
+<div class="label">V1 · Keyboard zones</div><h2>Average gap per zone</h2>
+<output class="score" id="zonesScore">—</output>
+<p>A and S share one row called Left Home.</p>
+<div class="equation" id="zonesMath"></div>
+<div class="scroll"><table aria-label="Zone hold times in milliseconds"><thead><tr><th>Zone</th><th>R1</th><th>R2</th><th>Usual</th><th>R3</th><th>Gap</th></tr></thead><tbody id="zones"></tbody></table></div>
+</section>
+<section id="v2">
+<div class="label">V2 exercise · Individual keys</div><h2>Average gap per key</h2>
+<output class="score" id="keysScore">—</output>
+<p>A and S each have their own row.</p>
+<div class="equation" id="keysMath"></div>
+<div class="scroll"><table aria-label="Individual key hold times in milliseconds"><thead><tr><th>Key</th><th>R1</th><th>R2</th><th>Usual</th><th>R3</th><th>Gap</th></tr></thead><tbody id="keys"></tbody></table></div>
+</section>
+</div>
+<section class="formulas">
+<h2>How the numbers work</h2>
+<p><strong>Hold time</strong> = time you release a key − time you press it. All times are in milliseconds (ms).</p>
+<p><strong>R1, R2 and R3</strong> show the average hold time in each round. For example, A appears twice. We add the two hold times and divide by 2. For a zone we average every press in that area.</p>
+<p><strong>Usual</strong> = (R1 + R2) ÷ 2. <strong>Gap</strong> = |R3 − Usual|. The bars mean that 10 ms faster and 10 ms slower both count as a 10 ms gap.</p>
+<p><strong>Score</strong> = sum of all gaps ÷ number of rows in that table. Each row counts once, including Space. Scores use full precision before rounding for display.</p>
+<p>A smaller gap means you were closer to your own reference. Zones can hide differences between keys. Neither score tells you which system identifies people better. These simple exercise scores differ from the server models.</p>
+</section>
+<footer>Only the displayed exercise is measured while the box has focus. This page sends nothing to the server and stores no results on disk. Clear results removes all three rounds.</footer>
+</main>
+<script>
+
+const el = id => document.getElementById(id)
+const box = el('sample')
+const phrase = 'The old brown fox ate 321 apples'
+const areas = {'Left Top':'QWERT','Left Home':'ASDFG','Left Bottom':'ZXCVB','Right Top':'YUIOP','Right Home':'HJKL','Right Bottom':'NM','Digits':'1234567890','Space':' '}
+const promptKeys = Array.from(phrase.toUpperCase(), letter => ({
+  name: letter === ' ' ? 'Space' : letter,
+  code: letter === ' ' ? 'Space' : /[0-9]/.test(letter) ? 'Digit'+letter : 'Key'+letter,
+  zone: Object.keys(areas).find(area => areas[area].includes(letter))
+}))
+const rounds = Array.from({length:3}, () => ({zones:new Map(), keys:new Map()}))
+let round = 0
+const pending = []
+let mode = 'Ready', completed = 0
+el('bar').max = phrase.length
+
+function add(table, name, ms) {
+  const row = table.get(name) || {count:0, total:0}
+  row.count++
+  row.total += ms
+  table.set(name, row)
+}
+function mean(row) {
+  return row ? row.total / row.count : null
+}
+function fmt(value) {
+  return value === null ? '—' : value.toFixed(1)
+}
+function drawTable(id) {
+  const body = el(id)
+  const score = el(id+'Score'), math = el(id+'Math')
+  const unit = id === 'keys' ? 'keys' : 'zones'
+  const finished = round === 2 && completed === phrase.length
+  const referenceReady = round === 2 || (round === 1 && completed === phrase.length)
+  body.replaceChildren()
+  const names = [...rounds[0][id].keys()]
+  let total = 0, example
+  for (const name of names) {
+    const [a,b,c] = rounds.map(r => mean(r[id].get(name)))
+    const usual = referenceReady ? (a+b)/2 : null
+    const gap = finished ? Math.abs(c-usual) : null
+    if (finished) total += gap
+    if (!example || name === (id === 'keys' ? 'A' : 'Left Home')) {
+      example = {name,a,b,c,usual,gap}
+    }
+    const tr = body.insertRow()
+    tr.insertCell().textContent = name
+    for (const value of [a,b,usual,c,gap]) tr.insertCell().textContent = fmt(value)
+  }
+  if (!names.length) {
+    const cell = body.insertRow().insertCell()
+    cell.colSpan = 6
+    cell.textContent = 'Your times will appear here in ms.'
+  }
+  score.textContent = finished ? fmt(total/names.length)+' ms' : '—'
+  if (!referenceReady) {
+    math.textContent = 'Usual = (Round 1 + Round 2) ÷ 2\nGap = |Round 3 − Usual|\nScore = total gap ÷ number of '+unit
+    return
+  }
+  const {name,a,b,c,usual,gap} = example
+  math.textContent = name+' usual ≈ ('+fmt(a)+' + '+fmt(b)+') ÷ 2 = '+fmt(usual)+' ms'
+  if (finished) {
+    math.textContent += '\n'+name+' gap ≈ |'+fmt(c)+' − '+fmt(usual)+'| = '+fmt(gap)+' ms'
+    math.textContent += '\nScore ≈ '+fmt(total)+' ÷ '+names.length+' '+unit+' = '+score.textContent
+  } else {
+    math.textContent += '\nFinish round 3 to calculate the gap and score.'
+  }
+}
+function paintPrompt() {
+  const index = completed + pending.length
+  const highlight = mode === 'Typing' && index < phrase.length
+  el('seen').textContent = phrase.slice(0,index)
+  el('next').textContent = highlight ? (phrase[index] === ' ' ? '␣' : phrase[index]) : ''
+  el('rest').textContent = phrase.slice(index + Number(highlight))
+  el('bar').value = completed
+  el('count').textContent = completed+' / '+phrase.length
+}
+function paintResults() {
+  drawTable('zones')
+  drawTable('keys')
+}
+function restartRound(clearAll = false) {
+  completed = 0
+  pending.length = 0
+  for (const data of clearAll ? rounds : [rounds[round]]) {
+    data.zones.clear()
+    data.keys.clear()
+  }
+}
+function reset() {
+  round = 0
+  restartRound(true)
+}
+function change(next, note) {
+  mode = next
+  const active = mode === 'Typing', paused = mode === 'Paused'
+  if (!active) pending.length = 0
+  const done = completed === phrase.length
+  const upcoming = done && round < 2 ? round+1 : round
+  el('round').textContent = 'Round '+(round+1)+' of 3 · '+(round===2?'Compare':'Learn')
+  Array.from(el('steps').children).forEach((item,i)=>{
+    item.className = i < round || (i===round && done) ? 'done' : i===round ? 'current' : ''
+  })
+  el('state').textContent = mode
+  el('state').className = active ? 'active' : paused ? 'wait' : ''
+  el('start').disabled = active
+  el('start').textContent = paused ? 'Resume' : done && round===2 ? 'Retry round 3' :
+    (mode==='Stopped' ? 'Retry' : 'Start')+' round '+(upcoming+1)
+  el('pause').disabled = !active
+  el('stop').disabled = !active && !paused
+  el('clear').disabled = mode === 'Ready'
+  paintPrompt()
+  paintResults()
+  if (mode === 'Complete') {
+    note = 'V1 zones '+el('zonesScore').textContent+' · V2 keys '+el('keysScore').textContent+'. '+note
+  }
+  el('hint').textContent = note
+  if (active) box.focus({preventScroll:true})
+}
+const instruction = 'Follow the yellow highlight. ␣ means Space. Wrong keys are ignored.'
+el('start').onclick = () => {
+  if (mode !== 'Paused') {
+    if (completed === phrase.length && round < 2) round++
+    restartRound()
+  }
+  change('Typing', instruction)
+}
+function pause() {
+  if (mode === 'Typing') change('Paused','Timing paused. Click Resume to continue at the highlighted character.')
+}
+el('pause').onclick = pause
+el('stop').onclick = () => change('Stopped','Round stopped. Retry this round to continue. Earlier rounds are kept.')
+el('clear').onclick = () => { reset(); change('Ready','Results cleared. Click Start for another try.') }
+box.onblur = pause
+window.addEventListener('blur', pause)
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
+window.addEventListener('pagehide', () => { reset(); change('Ready','Click Start when ready.') })
+
+// Match only the next fixed exercise key, inside the focused box.
+box.onkeydown = event => {
+  if (mode !== 'Typing' || document.activeElement !== box || event.repeat ||
+      event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
+  const expected = promptKeys[completed + pending.length]
+  if (!expected) return
+  if (event.code === 'Space') event.preventDefault()
+  if (event.code !== expected.code || pending.some(p => p.key.code === expected.code && p.ms === undefined)) return
+  event.preventDefault()
+  pending.push({key:expected, down:event.timeStamp})
+  paintPrompt()
+}
+box.onkeyup = event => {
+  if (mode !== 'Typing' || document.activeElement !== box) return
+  const item = pending.find(p => p.key.code === event.code && p.ms === undefined)
+  if (!item) return
+  item.ms = Math.max(0, event.timeStamp - item.down)
+  // Fast typists may release keys out of order. Only commit a complete prefix.
+  while (pending.length && pending[0].ms !== undefined) {
+    const {key, ms} = pending.shift()
+    add(rounds[round].zones, key.zone, ms)
+    add(rounds[round].keys, key.name, ms)
+    completed++
+  }
+  if (completed === phrase.length) {
+    if (round < 2) change('Round complete', round === 0 ?
+      'Good. Start round 2 and type the same sentence again.' :
+      'Your usual times are ready. Start round 3 to see both scores.')
+    else change('Complete','Retry round 3 to compare again with the same reference.')
+  } else {
+    paintPrompt()
+    paintResults()
+  }
+}
+reset()
+change('Ready','Click Start round 1. Leaving the typing box pauses the exercise.')
+</script>
+</html>

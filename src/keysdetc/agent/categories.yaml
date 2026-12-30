@@ -1,0 +1,77 @@
+# App -> category rules. Edit freely; restart the agent to apply.
+# Rules are tried top to bottom, first match wins. Anything unmatched -> "other".
+# Allowed categories: code_db, ai_chat, messaging, office, cbs, browser_other, other
+# Process names are case-insensitive. "@browsers" expands to the list below.
+# The window title is matched in memory and then thrown away - it is never stored.
+version: 1
+
+browsers:
+  - chrome.exe
+  - msedge.exe
+  - firefox.exe
+  - iexplore.exe
+  - brave.exe
+  - opera.exe
+
+# Typing in these is never recorded at all.
+excluded_processes:
+  - keepass.exe
+  - keepassxc.exe
+  - 1password.exe
+  - bitwarden.exe
+  - lastpass.exe
+  - credentialuibroker.exe
+  - logonui.exe
+  - consent.exe
+  - mstsc.exe            # keystrokes go to a remote machine
+  - vmconnect.exe
+
+# Second line of defence behind the UI Automation IsPassword check:
+# any window whose title matches is not recorded (login / OTP / PIN pages).
+sensitive_title_regex: '(?i)\b(log\s?in|log\s?on|sign\s?in|password|passcode|otp|pin code|credential)\b'
+
+rules:
+  - category: cbs
+    processes: [iexplore.exe, msedge.exe]
+    # TODO: replace with something that only your CBS window titles contain
+    title_regex: '(?i)core banking|\bCBS\b'
+
+  - category: ai_chat
+    processes: "@browsers"
+    title_regex: '(?i)chatgpt|claude|deepseek|gemini|copilot|perplexity'
+  - category: ai_chat
+    processes: [chatgpt.exe, claude.exe]
+
+  - category: messaging
+    processes: [messenger.exe, whatsapp.exe, whatsapp.root.exe, teams.exe, ms-teams.exe, slack.exe, telegram.exe, skype.exe, zoom.exe]
+  - category: messaging
+    processes: "@browsers"
+    title_regex: '(?i)messenger|whatsapp|microsoft teams|slack|telegram'
+
+  - category: code_db
+    processes:
+      - code.exe
+      - devenv.exe
+      - mysqlworkbench.exe
+      - ssms.exe
+      - idea64.exe
+      - pycharm64.exe
+      - eclipse.exe
+      - sqldeveloper64w.exe
+      - dbeaver.exe
+      - notepad++.exe
+      - sublime_text.exe
+      - windowsterminal.exe
+      - cmd.exe
+      - powershell.exe
+      - pwsh.exe
+      - conhost.exe
+      - pgadmin4.exe
+      - toad.exe
+      - cursor.exe
+
+  - category: office
+    processes: [winword.exe, excel.exe, outlook.exe, powerpnt.exe, onenote.exe, olk.exe]
+
+  - category: browser_other
+    processes: "@browsers"

@@ -1,0 +1,1054 @@
+% How the KeySDetc typing-detection system works: the maths, in easy English.
+% Build:  tectonic explainer.tex     (or upload to Overleaf, compiler pdfLaTeX)
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{tcolorbox}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{parskip}
+
+\tcbuselibrary{breakable}
+\definecolor{exbg}{RGB}{237,245,255}
+\definecolor{exln}{RGB}{40,100,180}
+\definecolor{wrbg}{RGB}{255,243,235}
+\definecolor{wrln}{RGB}{200,100,30}
+\definecolor{pbbg}{RGB}{240,248,240}
+\definecolor{pbln}{RGB}{60,140,70}
+
+\newtcolorbox{worked}[1]{breakable, colback=exbg, colframe=exln, title={Worked example: #1},
+  fonttitle=\bfseries, boxrule=0.6pt, left=4pt, right=4pt}
+\newtcolorbox{warn}[1]{breakable, colback=wrbg, colframe=wrln, title={#1},
+  fonttitle=\bfseries, boxrule=0.6pt, left=4pt, right=4pt}
+\newtcolorbox{prob}[1]{breakable, colback=pbbg, colframe=pbln, title={Problem #1},
+  fonttitle=\bfseries, boxrule=0.6pt, left=4pt, right=4pt}
+
+\newcommand{\ms}{\,\text{ms}}
+
+\title{\textbf{How the Typing-Detection System Works}\\[4pt]
+\large The mathematics, explained simply, with worked examples}
+\author{KeySDetc pilot --- internal explainer}
+\date{23 November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+This paper explains how the system decides whether the person typing is really
+the account owner. Every formula is shown with real numbers worked out step by
+step. At the end there are practice problems with full answers. All example data
+comes from the real pilot running on the company server.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{The problem we are solving}
+
+A bank officer leaves their desk for a few minutes. A colleague who knows their
+password sits down and uses the open session. The bank's system records that work
+under the \emph{officer's} name. Later, nobody can prove who really typed it.
+
+A password proves somebody \emph{knew} the password. It does not prove \emph{who
+was at the keyboard}.
+
+A camera or a fingerprint reader at every desk would solve this, but each desk
+needs hardware, installation and repair. For a bank with hundreds of branches,
+that is the obstacle.
+
+Our idea: every person types with a slightly different rhythm. The keyboard is
+already on every desk. So let a small program learn each person's rhythm, and
+quietly raise a flag when the rhythm stops matching.
+
+\begin{warn}{Important limit}
+This system never blocks anyone and never proves guilt. It produces a
+\emph{reason to check}, nothing more. A person with an injured hand types
+differently too.
+\end{warn}
+
+%=====================================================================
+\section{What we actually measure}
+
+Everything in this paper is built from just \textbf{two} measurements.
+
+\subsection{Hold time ($h$)}
+How long a key stays pressed down.
+\[
+h = t_{\text{up}} - t_{\text{down}}
+\]
+If you press \texttt{A} at time $1000\ms$ and release it at $1095\ms$, then
+$h = 1095 - 1000 = 95\ms$.
+
+\subsection{Gap time ($d$)}
+The time from pressing one key to pressing the \emph{next} key. Its full name is
+\emph{down-to-down} time.
+\[
+d = t_{\text{down}}(\text{second key}) - t_{\text{down}}(\text{first key})
+\]
+If you press \texttt{A} at $1000\ms$ and \texttt{S} at $1150\ms$, then
+$d = 150\ms$.
+
+\subsection{Flight time ($u$), which we calculate}
+How long your finger is in the \emph{air} between the two keys.
+\[
+u = d - h
+\]
+With the numbers above, $u = 150 - 95 = 55\ms$.
+
+\begin{warn}{A negative flight time is normal}
+If $u < 0$, you pressed the next key \emph{before releasing} the last one. Fast
+typists do this constantly. Slow typists almost never do. So the sign of $u$ is
+itself a strong personal signal.
+\end{warn}
+
+\subsection{What we record: a digraph record}
+For every pair of neighbouring keystrokes we store exactly four numbers:
+\[
+\big(\,z_a,\; z_b,\; h_a,\; d_{ab}\,\big)
+\]
+where $z_a$ and $z_b$ say \emph{which area} of the keyboard the two keys were in.
+We never store which key it was.
+
+%=====================================================================
+\section{The 15 keyboard zones}
+
+Instead of the key, we store the \emph{area} of the keyboard. There are 15 areas,
+decided by the physical position of the key, so they are the same whether the
+person types English or Bangla.
+
+\begin{center}
+\ttfamily\small
+\begin{tabular}{l}
+1 2 3 4 5 6 7 8 9 0 \quad $\leftarrow$ DIGIT\_TOP \\[2pt]
+\ Q W E R T \quad Y U I O P \quad $\leftarrow$ L\_TOP \ $|$ \ R\_TOP \\[2pt]
+\ \ A S D F G \quad H J K L \quad\ $\leftarrow$ L\_HOME \ $|$ \ R\_HOME \\[2pt]
+\ \ \ Z X C V B \quad N M \quad\ \ \ $\leftarrow$ L\_BOTTOM \ $|$ \ R\_BOTTOM \\[2pt]
+\ \ \ \ \ \ [\ \ space\ \ ] \quad\ \ \ \ \ $\leftarrow$ SPACE \\
+\end{tabular}
+\end{center}
+
+\begin{sloppypar}
+The remaining zones are \texttt{DIGIT\_NUMPAD} (the number pad, which laptops do
+not have), \texttt{BACKSPACE\_DELETE}, \texttt{ENTER}, \texttt{SHIFT\_L},
+\texttt{SHIFT\_R}, \texttt{MODIFIER\_OTHER} (Caps Lock and Num Lock) and
+\texttt{PUNCT\_OTHER} (full stop, comma, Tab, arrows, and everything else).
+\end{sloppypar}
+
+\textbf{Why zones and not real keys?} If we stored real keys, we would be storing
+what people wrote. That is a keylogger, and nobody should accept it on their
+computer. Zones are too blurry to read words, but sharp enough to show rhythm.
+
+%=====================================================================
+\section{Median and spread: describing a set of numbers}
+
+A person does not have \emph{one} hold time. They have hundreds, all slightly
+different. We describe that whole collection with two numbers.
+
+\subsection{The median: the typical value}
+Sort the numbers and take the middle one.
+
+\subsection{The IQR: how much it jumps around}
+IQR means \emph{inter-quartile range}. Sort the numbers, then:
+\begin{itemize}[nosep]
+\item $Q_1$ = the value one quarter of the way along,
+\item $Q_3$ = the value three quarters of the way along,
+\item $\text{IQR} = Q_3 - Q_1$.
+\end{itemize}
+
+A small IQR means a steady typist. A large IQR means a jumpy typist.
+
+\begin{worked}{two people with the SAME median}
+\textbf{Person A} hold times (ms): $80,\,85,\,90,\,\mathbf{95},\,100,\,110,\,115$
+
+Median $=95\ms$. \quad $Q_1 = 87.5$, \quad $Q_3 = 105.0$
+\[ \text{IQR} = 105.0 - 87.5 = \mathbf{17.5\ms} \]
+
+\textbf{Person B} hold times (ms): $60,\,70,\,95,\,\mathbf{130},\,180,\,200,\,240$
+
+Median $=130\ms$. \quad $Q_1 = 82.5$, \quad $Q_3 = 190.0$
+\[ \text{IQR} = 190.0 - 82.5 = \mathbf{107.5\ms} \]
+
+Person B's spread is more than six times wider. Even if their medians had been
+identical, the IQR would still separate them. \textbf{This is why we store both
+numbers, never just the average.}
+\end{worked}
+
+\begin{warn}{Why median and not average?}
+An average is destroyed by one strange value. If somebody pauses to answer the
+phone, one gap of $40{,}000\ms$ appears. That single value would wreck an
+average. The median barely moves. Real typing is full of such interruptions.
+\end{warn}
+
+%=====================================================================
+\section{The 125 features}
+
+For each sample of typing we produce a list of \textbf{125 numbers}. This list is
+called the \emph{feature vector}, written
+$\mathbf{x} = (x_1, x_2, \dots, x_{125})$.
+
+\begin{center}
+\begin{tabular}{clcl}
+\toprule
+Group & Name & Count & What each number is \\
+\midrule
+A & \texttt{dwell\_med} & 15 & Typical hold time, one per zone \\
+B & \texttt{dwell\_iqr} & 15 & Spread of hold time, one per zone \\
+C & \texttt{dd\_med} & 12 & Typical gap, one per movement type \\
+D & \texttt{dd\_iqr} & 12 & Spread of gap, one per movement type \\
+E & \texttt{pair\_med} & 49 & Typical gap, for each exact zone-to-zone move \\
+F & global & 7 & Overall numbers (see below) \\
+G & \texttt{zone\_share} & 15 & Share of keys in each zone \\
+\midrule
+ & \textbf{Total} & \textbf{125} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Where the counts come from}
+\[
+\underbrace{15}_{\text{A}} + \underbrace{15}_{\text{B}}
++ \underbrace{12}_{\text{C}} + \underbrace{12}_{\text{D}}
++ \underbrace{7 \times 7 = 49}_{\text{E}}
++ \underbrace{7}_{\text{F}} + \underbrace{15}_{\text{G}} = 125
+\]
+
+Groups A, B and G use all 15 zones. Group E uses only the 7 common zones
+(\texttt{L\_TOP}, \texttt{L\_HOME}, \texttt{L\_BOTTOM}, \texttt{R\_TOP},
+\texttt{R\_HOME}, \texttt{R\_BOTTOM}, \texttt{SPACE}) and every move from one to
+another, giving $7\times7=49$. All other pairs are too rare to measure.
+
+\subsection{The 12 movement types (groups C and D)}
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Name & What movement it is \\
+\midrule
+\texttt{LL} & Left hand, then left hand again \\
+\texttt{RR} & Right hand, then right hand again \\
+\texttt{LR} & Left hand, then right hand (switching hands) \\
+\texttt{RL} & Right hand, then left hand \\
+\texttt{SAME\_ZONE} & Two keys from the same small area \\
+\texttt{TO\_SPACE} & A letter, then space --- finishing a word \\
+\texttt{FROM\_SPACE} & Space, then a letter --- starting a word \\
+\texttt{TO\_BACKSPACE} & Typing, then backspace --- noticing a mistake \\
+\texttt{FROM\_BACKSPACE} & Backspace, then typing --- fixing it \\
+\texttt{SHIFT} & Using Shift --- making a capital letter \\
+\texttt{DIGIT} & Typing numbers \\
+\texttt{PUNCT} & Typing full stops, commas, and so on \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\texttt{LR} is normally much faster than \texttt{LL}, because while the left hand
+types the right hand is already moving. \emph{How much} faster is very personal:
+a trained typist shows a big difference, a two-finger typist almost none.
+
+\subsection{The 7 global numbers (group F)}
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Name & Meaning \\
+\midrule
+\texttt{all\_dwell\_med} & Typical hold time over all keys \\
+\texttt{all\_dwell\_iqr} & Spread of hold time over all keys \\
+\texttt{all\_dd\_med} & Typical gap --- essentially the typing speed \\
+\texttt{all\_dd\_iqr} & How steady that speed is \\
+\texttt{all\_ud\_med} & Typical flight time $u$ \\
+\texttt{overlap\_rate} & Share of records with $u<0$ \\
+\texttt{pause\_rate} & Share of records with $d>500\ms$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The last two are defined as simple counts divided by the total:
+\[
+\text{overlap\_rate} = \frac{\#\{\text{records with } u<0\}}{n},
+\qquad
+\text{pause\_rate} = \frac{\#\{\text{records with } d>500\ms\}}{n}
+\]
+
+\subsection{The rule for missing numbers}
+A number is only produced when there is enough data to measure it honestly:
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Statistic & Minimum samples needed \\
+\midrule
+Any median & 3 \\
+Any IQR & 5 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Otherwise the entry is marked \textbf{missing}. Missing means \emph{not
+measured}. It never means zero. The detector skips missing entries rather than
+inventing a value.
+
+\begin{warn}{Why 59 of the 125 are usually missing in our pilot}
+\texttt{DIGIT\_NUMPAD} is missing 100\% of the time because laptops have no
+number pad. \texttt{L\_BOTTOM>SPACE} needs a word ending in z, x, c, v or b,
+which is rare in English. In the pilot only \textbf{66 of 125} could be measured
+in most samples. This is expected, not a fault.
+\end{warn}
+
+%=====================================================================
+\section{Windows: cutting typing into samples}
+
+One keystroke tells us nothing. So we group records into \emph{windows} of
+exactly $N$ records, with $N \in \{50, 100, 200\}$. Each window becomes one
+feature vector.
+
+If a person produced $R$ records in a day, the number of windows is
+\[
+\text{windows} = \left\lfloor \frac{R}{N} \right\rfloor
+\]
+The leftover is thrown away, so every window carries the same weight of evidence.
+
+\begin{worked}{counting windows}
+A person types $4{,}846$ keystrokes in one day, in one program. With $N=200$:
+\[
+\left\lfloor \frac{4846}{200} \right\rfloor = \lfloor 24.23 \rfloor = \mathbf{24 \text{ windows}}
+\]
+The remaining $46$ records are discarded.
+\end{worked}
+
+A window never crosses a boundary of \textbf{person}, \textbf{program type},
+\textbf{keyboard language} or \textbf{day}.
+
+%=====================================================================
+\section{Splitting into learning days and exam days}
+
+To test fairly we hide some days from the computer.
+
+\[
+\text{learning days} = \text{round}(0.7 \times D), \qquad
+\text{exam days} = D - \text{learning days}
+\]
+where $D$ is the number of days that person typed on.
+
+\begin{worked}{the real 6/3 split for person \texttt{1210}}
+Person \texttt{1210} typed on $D = 9$ days. The real dates and key counts from
+the pilot database are:
+
+\begin{center}
+\begin{tabular}{clrl}
+\toprule
+\# & Date & Keys & Used for \\
+\midrule
+1 & 12 Nov (Thu) & 1{,}098 & \textbf{LEARNING} \\
+2 & 14 Nov (Sat) & \phantom{0}465 & \textbf{LEARNING} \\
+3 & 15 Nov (Sun) & 4{,}846 & \textbf{LEARNING} \\
+4 & 16 Nov (Mon) & 2{,}626 & \textbf{LEARNING} \\
+5 & 18 Nov (Wed) & 3{,}638 & \textbf{LEARNING} \\
+6 & 19 Nov (Thu) & 1{,}321 & \textbf{LEARNING} \\
+\midrule
+7 & 20 Nov (Fri) & \phantom{0}920 & \emph{EXAM} \\
+8 & 21 Nov (Sat) & \phantom{0}752 & \emph{EXAM} \\
+9 & 22 Nov (Sun) & \phantom{0}420 & \emph{EXAM} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The calculation:
+\[
+\text{learning} = \text{round}(0.7 \times 9) = \text{round}(6.3) = \mathbf{6}
+\qquad
+\text{exam} = 9 - 6 = \mathbf{3}
+\]
+That is the \textbf{6/3} shown in the system output.
+\end{worked}
+
+\subsection{Two rules, and why they matter}
+
+\textbf{Rule 1: learning days must come \emph{before} exam days.}
+In real life the computer only knows the past and must judge the future. If we
+let it learn from a later day and tested it on an earlier one, the score would
+describe something that can never happen in a real bank.
+
+\textbf{Rule 2: split by whole days, never randomly.}
+Suppose we took half of 15 November to learn and the other half of \emph{the same
+day} to test. The computer would score very well --- but only because it
+memorised that particular morning: same mood, same programs, same tiredness.
+Tomorrow it would fail. Whole separate days force it to learn the \emph{person},
+not the \emph{day}.
+
+\begin{warn}{What this revealed about \texttt{1210}}
+The exam days 20--22 November were Friday, Saturday and Sunday: the weekend.
+Only $920 + 752 + 420 = 2{,}092$ keys, which made just \textbf{6 exam samples}.
+Six questions is a very short exam. That is why \texttt{1210}'s score looks bad
+and jumps around.
+\end{warn}
+
+%=====================================================================
+\section{The detector: scaled Manhattan distance}
+
+Now the central formula. During learning, for every feature $i$ we store two
+numbers from the learning windows:
+
+\begin{align}
+\mu_i &= \frac{1}{m}\sum_{k=1}^{m} x_i^{(k)} && \text{the average value} \\[4pt]
+a_i &= \frac{1}{m}\sum_{k=1}^{m} \left| x_i^{(k)} - \mu_i \right|
+      && \text{the average distance from that average}
+\end{align}
+
+$a_i$ is called the \emph{mean absolute deviation}. It answers: ``normally, how
+far from typical is this person?''
+
+To judge a new window $\mathbf{x}$ we compute
+\begin{equation}
+\boxed{\;
+s(\mathbf{x}) \;=\; \frac{1}{|F|}\sum_{i \in F}
+\frac{\left| x_i - \mu_i \right|}{a_i}
+\;}
+\end{equation}
+where $F$ is the set of features that are measurable \emph{both} in this window
+and during learning.
+
+\subsection{Reading the score}
+The score counts \textbf{how many ``normal distances'' away} this window sits.
+
+\begin{center}
+\begin{tabular}{cl}
+\toprule
+$s$ & Meaning \\
+\midrule
+$\approx 1$ & As far from typical as this person normally is. Looks like them. \\
+$2$ to $3$ & Unusual. \\
+$>4$ & Very unlike this person. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{\texorpdfstring{Why divide by $a_i$?}{Why divide by a-i?}}
+Because features have different units and different natural wobble. Hold time is
+measured in milliseconds around 95. \texttt{overlap\_rate} is a fraction around
+0.3. Without dividing, milliseconds would drown out everything else. Dividing by
+$a_i$ puts every feature on the same footing: \emph{how surprising is this, for
+this person?}
+
+\begin{worked}{scoring one window, step by step}
+To keep it readable we use only 5 features instead of 125.
+
+The model learned from this person:
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Feature $i$ & $\mu_i$ & $a_i$ & \\
+\midrule
+1. \texttt{all\_dwell\_med} (ms) & 95.0 & 8.0 & \\
+2. \texttt{all\_dd\_med} (ms) & 150.0 & 22.0 & \\
+3. \texttt{overlap\_rate} & 0.31 & 0.05 & \\
+4. \texttt{zone\_share.BACKSPACE} & 0.04 & 0.01 & \\
+5. \texttt{dd\_med.TO\_SPACE} (ms) & 210.0 & 30.0 & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Case 1: the real owner types.} Window
+$\mathbf{x} = (99.0,\ 141.0,\ 0.33,\ 0.05,\ 228.0)$
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+$i$ & $|x_i-\mu_i|$ & $\div\, a_i$ & term \\
+\midrule
+1 & $|99-95| = 4.0$ & $4.0/8.0$ & 0.500 \\
+2 & $|141-150| = 9.0$ & $9.0/22.0$ & 0.409 \\
+3 & $|0.33-0.31| = 0.02$ & $0.02/0.05$ & 0.400 \\
+4 & $|0.05-0.04| = 0.01$ & $0.01/0.01$ & 1.000 \\
+5 & $|228-210| = 18.0$ & $18.0/30.0$ & 0.600 \\
+\midrule
+ & & Sum & 2.909 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\[
+s = \frac{2.909}{5} = \mathbf{0.58}
+\qquad \Rightarrow \qquad \text{looks like the owner}
+\]
+
+\textbf{Case 2: somebody else types.} Window
+$\mathbf{x} = (128.0,\ 215.0,\ 0.12,\ 0.09,\ 305.0)$
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+$i$ & $|x_i-\mu_i|$ & $\div\, a_i$ & term \\
+\midrule
+1 & $|128-95| = 33.0$ & $33.0/8.0$ & 4.125 \\
+2 & $|215-150| = 65.0$ & $65.0/22.0$ & 2.955 \\
+3 & $|0.12-0.31| = 0.19$ & $0.19/0.05$ & 3.800 \\
+4 & $|0.09-0.04| = 0.05$ & $0.05/0.01$ & 5.000 \\
+5 & $|305-210| = 95.0$ & $95.0/30.0$ & 3.167 \\
+\midrule
+ & & Sum & 19.046 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\[
+s = \frac{19.046}{5} = \mathbf{3.81}
+\qquad \Rightarrow \qquad \text{does \emph{not} look like the owner}
+\]
+
+This second person is slower (128 vs 95), pauses longer between keys, overlaps
+far less (0.12 vs 0.31) and backspaces more than twice as often. Every signal
+points the same way.
+\end{worked}
+
+%=====================================================================
+\section{Measuring how good the detector is}
+
+We must choose a cut-off, called the \emph{threshold} $t$:
+\[
+s(\mathbf{x}) \le t \;\Rightarrow\; \text{accept as the owner},
+\qquad
+s(\mathbf{x}) > t \;\Rightarrow\; \text{raise a flag}
+\]
+
+Two kinds of mistake are possible.
+
+\begin{align}
+\text{FAR} &= \frac{\text{impostor windows wrongly accepted}}{\text{all impostor windows}}
+ && \text{\emph{False Acceptance Rate}} \\[4pt]
+\text{FRR} &= \frac{\text{owner windows wrongly flagged}}{\text{all owner windows}}
+ && \text{\emph{False Rejection Rate}}
+\end{align}
+
+\textbf{These two always fight each other.} Raise $t$ and you catch fewer
+impostors but annoy the owner less. Lower $t$ and you catch more impostors but
+flag the owner constantly.
+
+\subsection{The EER}
+Because the two rates move in opposite directions, a single number is used for
+comparison: the \textbf{Equal Error Rate}, the point where they meet.
+\[
+\text{EER} = \text{FAR} = \text{FRR} \quad \text{at the threshold where they are equal}
+\]
+
+\begin{center}
+\begin{tabular}{cl}
+\toprule
+EER & Meaning \\
+\midrule
+$50\%$ & Useless. The same as tossing a coin. \\
+$30\%$ & Wrong 3 times in 10. \\
+$13.8\%$ & \textbf{Our pilot today.} Wrong about 1 time in 7. \\
+under $8\%$ & Good. Our target. \\
+$0\%$ & Never wrong. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{worked}{finding the EER by hand}
+Five windows from the owner, scored:
+$\;0.6,\; 0.9,\; 1.1,\; 1.3,\; 1.6$
+
+Five windows from impostors, scored:
+$\;1.2,\; 1.8,\; 2.4,\; 3.1,\; 4.0$
+
+Now try every sensible threshold and count the mistakes:
+
+\begin{center}
+\begin{tabular}{crrr}
+\toprule
+$t$ & FAR & FRR & gap \\
+\midrule
+0.75 & 0\% & 80\% & 0.80 \\
+1.00 & 0\% & 60\% & 0.60 \\
+1.15 & 0\% & 40\% & 0.40 \\
+1.25 & 20\% & 40\% & 0.20 \\
+\rowcolor{exbg!60} \textbf{1.45} & \textbf{20\%} & \textbf{20\%} & \textbf{0.00} \\
+1.70 & 20\% & 0\% & 0.20 \\
+2.10 & 40\% & 0\% & 0.40 \\
+2.75 & 60\% & 0\% & 0.60 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+At $t = 1.45$ the two errors are equal, so
+\[
+\text{EER} = \mathbf{20\%}
+\]
+
+Check it by hand at $t=1.45$:
+\begin{itemize}[nosep]
+\item Impostor scores $\le 1.45$: only $1.2$. That is 1 out of 5 $= 20\%$ = FAR.
+\item Owner scores $> 1.45$: only $1.6$. That is 1 out of 5 $= 20\%$ = FRR.
+\end{itemize}
+\end{worked}
+
+\begin{warn}{The 0\% trap}
+In the pilot, two people scored $0.0\%$ --- apparently perfect. Do not believe
+it. They had only \textbf{3} and \textbf{4} exam windows. Getting 3 questions
+right does not mean you know the subject; it means the exam was too short.
+\textbf{Rule: ignore any person whose exam count is below about 10.}
+\end{warn}
+
+%=====================================================================
+\section{From one score to a decision}
+
+A single window is noisy. So scores are smoothed over time with an
+\emph{exponentially weighted moving average}:
+\begin{equation}
+\boxed{\;r_t = \alpha\, s_t + (1-\alpha)\, r_{t-1}\;}
+\qquad \text{with } \alpha = 0.3
+\label{eq:ewma}
+\end{equation}
+
+$r_t$ is the \emph{risk}. It remembers the past. One strange window cannot set
+off an alarm on its own, but several in a row will.
+
+\begin{worked}{the risk rising during a takeover}
+A person works normally, then at window 4 somebody else sits down. Starting risk
+$r_0 = 0.9$.
+
+\begin{center}
+\begin{tabular}{crrl}
+\toprule
+Window & score $s_t$ & risk $r_t$ & \\
+\midrule
+1 & 0.9 & 0.900 & normal \\
+2 & 1.0 & 0.930 & normal \\
+3 & 0.8 & 0.891 & normal \\
+\midrule
+4 & 2.6 & 1.404 & \emph{somebody else starts typing} \\
+5 & 3.1 & 1.913 & rising \\
+6 & 3.4 & 2.359 & rising \\
+7 & 3.0 & 2.551 & \textbf{crosses 2.5: ``Is this you?''} \\
+8 & 2.9 & 2.656 & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Check window 4 by hand:
+\[
+r_4 = 0.3 \times 2.6 + 0.7 \times 0.891 = 0.78 + 0.624 = 1.404 \quad \checkmark
+\]
+
+Notice the risk does \emph{not} jump immediately. It needed \textbf{four}
+windows to cross the alarm line. That delay is deliberate: it is what stops a
+single unusual moment from accusing an innocent person.
+\end{worked}
+
+\subsection{How many keystrokes before the alarm?}
+\[
+\text{keystrokes to detection} = N \times (\text{windows needed})
+\]
+In the example above, with $N = 200$:
+\[
+200 \times 4 = \mathbf{800 \text{ keystrokes}}
+\]
+which is roughly 2 to 3 minutes of steady typing.
+
+%=====================================================================
+\section{Why more people matters so much}
+
+This is the most important calculation in this paper.
+
+\subsection{Impostor pairs grow as a square}
+With $n$ people, each person can be attacked by the other $n-1$. So the number
+of test pairs is
+\[
+P = n\,(n-1)
+\]
+
+\begin{center}
+\begin{tabular}{crl}
+\toprule
+People $n$ & Pairs $P$ & \\
+\midrule
+5 & 20 & \textbf{our pilot today} \\
+10 & 90 & $4.5\times$ better \\
+20 & 380 & $19\times$ better \\
+30 & 870 & $43\times$ better \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Going from 5 people to 20 is \textbf{4 times} the people, but \textbf{19 times}
+the evidence. Adding people is by far the cheapest way to improve this project.
+
+\subsection{How uncertain is our 13.8\%?}
+An error rate measured on $n$ samples has an uncertainty. The standard error is
+\[
+\text{SE} = \sqrt{\frac{p\,(1-p)}{n}}
+\]
+and the 95\% confidence interval is roughly $p \pm 1.96 \times \text{SE}$.
+
+\begin{worked}{what our 13.8\% really means}
+We measured $p = 0.138$ on $n = 29$ genuine windows.
+\[
+\text{SE} = \sqrt{\frac{0.138 \times 0.862}{29}}
+= \sqrt{\frac{0.1190}{29}} = \sqrt{0.004102} = 0.0640
+\]
+\[
+\text{95\% interval} = 0.138 \pm 1.96 \times 0.0640 = 0.138 \pm 0.125
+\]
+\[
+\Rightarrow \quad \text{the true value is somewhere between } \mathbf{1.2\%}
+\text{ and } \mathbf{26.4\%}
+\]
+
+That range is almost useless. It includes ``excellent'' and ``nearly useless''
+at the same time.
+
+Now see what more data would do, keeping the same $13.8\%$:
+
+\begin{center}
+\begin{tabular}{rrl}
+\toprule
+Windows $n$ & 95\% interval & Width \\
+\midrule
+29 & 1.2\% -- 26.4\% & 25.1 points \\
+200 & 9.0\% -- 18.6\% & 9.6 points \\
+1000 & 11.7\% -- 15.9\% & 4.3 points \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Conclusion.} Today's number is not wrong --- it is simply not yet
+\emph{knowable}. Notice the pattern: to halve the width you need \emph{four
+times} the data, because of the square root. This is why the pilot must run
+longer and with more people before any number can be published.
+\end{worked}
+
+%=====================================================================
+\section{The privacy mathematics}
+
+We promised the system cannot reveal what people typed. Here is why.
+
+\subsection{Why the order of keys had to be destroyed}
+If we kept zones \emph{in order}, each word becomes a pattern. We measured this
+on a list of 10{,}000 common English words: \textbf{73.5\%} of them have a
+\emph{unique} zone pattern over six letters. A dictionary attack on ordered data
+recovered \textbf{39 of 41} test words.
+
+So ordered zones are nearly as revealing as the text itself.
+
+\subsection{What we do instead}
+Records are \textbf{shuffled} with a secure random generator and pooled in groups
+of at least 64 before leaving the computer. Against this shuffled form, the same
+attack recovered \textbf{0 of 41} words.
+
+\subsection{How much ambiguity does shuffling create?}
+Putting a shuffled bag back in order means finding a path that uses every record
+exactly once. The number of such paths is counted by the \emph{BEST theorem}.
+For a real 65-keystroke chunk from our test text, the measured count was
+\[
+2.265 \times 10^{28} \quad \text{possible orderings}
+\]
+and each one of those could correspond to many different texts, because a zone
+does not say which of its 5 letters was pressed.
+
+\begin{worked}{putting that number in perspective}
+$2.265 \times 10^{28}$ orderings. Suppose a computer could check one billion
+($10^9$) orderings every second:
+\[
+\frac{2.265 \times 10^{28}}{10^{9}} = 2.265 \times 10^{19}\ \text{seconds}
+\]
+\[
+= \frac{2.265 \times 10^{19}}{60 \times 60 \times 24 \times 365}
+\approx 7.2 \times 10^{11}\ \text{years}
+\]
+That is about \textbf{700 billion years}, or roughly 50 times the age of the
+universe --- and that is only for \emph{one} chunk of 65 keystrokes.
+\end{worked}
+
+\subsection{The cost of this choice}
+Being honest: this privacy decision costs accuracy. Modern deep-learning systems
+such as TypeNet reach about 2.2\% EER, but they need the exact keys \emph{in
+order}. We cannot use them, by design. We accept a weaker detector in exchange
+for a system that cannot read anyone's words.
+
+%=====================================================================
+\section{The cost mathematics}
+
+For a bank with $W$ workstations over $Y$ years, hardware at every desk costs
+\begin{equation}
+C_{\text{hw}} = W\,(c_{\text{dev}} + c_{\text{inst}}) + Y \, W \, c_{\text{maint}}
+\end{equation}
+while our software costs
+\begin{equation}
+C_{\text{kd}} = c_{\text{srv}} + c_{\text{integ}} + Y \, c_{\text{upkeep}}
+\end{equation}
+
+The key difference: in the first formula $W$ multiplies everything. In the
+second, $W$ does not appear at all.
+
+\begin{worked}{500 desks over 5 years}
+Take $W = 500$, $Y = 5$. Suppose a fingerprint reader costs
+$c_{\text{dev}} = 6{,}000$ BDT, installation $c_{\text{inst}} = 1{,}000$ BDT, and
+yearly repair $c_{\text{maint}} = 600$ BDT per desk.
+\[
+C_{\text{hw}} = 500 \times (6000 + 1000) + 5 \times 500 \times 600
+\]
+\[
+= 500 \times 7000 + 1{,}500{,}000 = 3{,}500{,}000 + 1{,}500{,}000
+= \mathbf{5{,}000{,}000}\ \text{BDT}
+\]
+
+For our system: one server $300{,}000$, integration work $600{,}000$, upkeep
+$100{,}000$ per year.
+\[
+C_{\text{kd}} = 300{,}000 + 600{,}000 + 5 \times 100{,}000 = \mathbf{1{,}400{,}000}\ \text{BDT}
+\]
+\[
+\text{ratio} = \frac{1{,}400{,}000}{5{,}000{,}000} = \mathbf{28\%}
+\]
+
+And the gap widens with $W$: at 2{,}000 desks the hardware cost quadruples to
+20 million, while ours barely changes.
+\end{worked}
+
+\begin{warn}{What we must \emph{not} claim}
+A pilot with volunteers cannot measure money saved from fraud, because no fraud
+happened. We can only compare \emph{deployment costs}. Claiming a measured saving
+would be dishonest, and reviewers would reject the paper for it.
+\end{warn}
+
+%=====================================================================
+\newpage
+\section{Practice problems}
+
+Try these before reading the answers in Section~\ref{sec:answers}.
+
+\begin{prob}{1 --- hold and flight time}
+A key goes down at $2{,}400\ms$ and comes up at $2{,}505\ms$. The next key goes
+down at $2{,}560\ms$.
+
+Find (a) the hold time $h$, (b) the gap time $d$, (c) the flight time $u$.
+(d) Did the keys overlap?
+\end{prob}
+
+\begin{prob}{2 --- median and IQR}
+Hold times (ms): $70,\ 78,\ 82,\ 88,\ 94,\ 100,\ 130$.
+
+Find the median and the IQR. ($Q_1$ is the value one quarter along, $Q_3$ three
+quarters along; for 7 sorted values these fall at positions 2.5 and 5.5.)
+\end{prob}
+
+\begin{prob}{3 --- counting windows}
+A person types $11{,}470$ records in one day in one program.
+How many windows at $N=50$? At $N=100$? At $N=200$?
+How many records are thrown away in each case?
+\end{prob}
+
+\begin{prob}{4 --- the split}
+Person \texttt{touhidur.rahman} typed on 6 days: 12, 15, 16, 17, 18 and
+22 November.
+
+How many learning days and exam days? Which dates are in each?
+\end{prob}
+
+\begin{prob}{5 --- scoring a window}
+A model has 3 features:
+\[
+\mu = (100.0,\ 0.25,\ 180.0), \qquad a = (10.0,\ 0.05,\ 20.0)
+\]
+A new window gives $\mathbf{x} = (118.0,\ 0.17,\ 205.0)$.
+
+Compute each term and the final score $s$. Does it look like the owner?
+\end{prob}
+
+\begin{prob}{6 --- FAR, FRR and EER}
+Owner scores: $0.5,\ 0.7,\ 1.0,\ 1.4$. \\
+Impostor scores: $1.1,\ 1.9,\ 2.6,\ 3.3$.
+
+(a) At $t = 1.2$, find FAR and FRR.
+(b) At $t = 1.5$, find FAR and FRR.
+(c) What is the EER, and at roughly which threshold?
+\end{prob}
+
+\begin{prob}{7 --- the risk score}
+Starting risk $r_0 = 1.0$, with $\alpha = 0.3$. The next four window scores are
+$3.0,\ 3.5,\ 3.2,\ 3.6$.
+
+Compute $r_1, r_2, r_3, r_4$. If the alarm line is $2.5$, at which window does it
+fire? With $N=100$, how many keystrokes did the impostor type first?
+\end{prob}
+
+\begin{prob}{8 --- why more people matters}
+(a) How many impostor pairs with 8 people? With 25?
+(b) Going from 8 to 25 people is how many times more people, and how many times
+more pairs?
+\end{prob}
+
+\begin{prob}{9 --- uncertainty}
+Suppose we measure an EER of $10\%$ on $n = 100$ windows.
+Find the standard error and the 95\% confidence interval.
+Is this good enough to publish?
+\end{prob}
+
+\begin{prob}{10 --- cost}
+A bank has $W = 1{,}200$ desks and plans for $Y = 5$ years. Hardware:
+$c_{\text{dev}} = 6{,}000$, $c_{\text{inst}} = 1{,}000$,
+$c_{\text{maint}} = 600$ per desk per year. Software: server $300{,}000$,
+integration $600{,}000$, upkeep $100{,}000$ per year.
+
+Find both totals and the ratio. Compare with the 500-desk answer: did the ratio
+get better or worse?
+\end{prob}
+
+%=====================================================================
+\newpage
+\section{Answers}
+\label{sec:answers}
+
+\textbf{Problem 1.}
+(a) $h = 2505 - 2400 = \mathbf{105\ms}$.
+(b) $d = 2560 - 2400 = \mathbf{160\ms}$.
+(c) $u = d - h = 160 - 105 = \mathbf{55\ms}$.
+(d) No. $u > 0$, so the first key was released before the next went down.
+
+\medskip
+\textbf{Problem 2.}
+Sorted: $70, 78, 82, \mathbf{88}, 94, 100, 130$. Median $= \mathbf{88\ms}$.
+$Q_1$ lies between 78 and 82, at $78 + 0.5(82-78) = 80$.
+$Q_3$ lies between 94 and 100, at $94 + 0.5(100-94) = 97$.
+$\text{IQR} = 97 - 80 = \mathbf{17\ms}$.
+Note the $130$ barely affects the median, though it would pull an average up.
+
+\medskip
+\textbf{Problem 3.}
+$\lfloor 11470/50 \rfloor = \mathbf{229}$ windows, $11470 - 11450 = 20$ discarded. \\
+$\lfloor 11470/100 \rfloor = \mathbf{114}$ windows, $70$ discarded. \\
+$\lfloor 11470/200 \rfloor = \mathbf{57}$ windows, $70$ discarded. \\
+Smaller windows give more samples but each is weaker evidence.
+
+\medskip
+\textbf{Problem 4.}
+$D = 6$, so learning $= \text{round}(0.7 \times 6) = \text{round}(4.2) = \mathbf{4}$,
+exam $= 6 - 4 = \mathbf{2}$. \\
+Learning: 12, 15, 16, 17 November. Exam: 18 and 22 November. \\
+This matches the \textbf{4/2} shown in the real system output.
+
+\medskip
+\textbf{Problem 5.}
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+$i$ & $|x_i - \mu_i|$ & $\div\, a_i$ & term \\
+\midrule
+1 & $|118-100| = 18.0$ & $18.0/10.0$ & 1.80 \\
+2 & $|0.17-0.25| = 0.08$ & $0.08/0.05$ & 1.60 \\
+3 & $|205-180| = 25.0$ & $25.0/20.0$ & 1.25 \\
+\midrule
+ & & Sum & 4.65 \\
+\bottomrule
+\end{tabular}
+\end{center}
+$s = 4.65 / 3 = \mathbf{1.55}$. This is moderately unusual --- above 1 but well
+below 4. On its own it would not raise an alarm. The smoothing in
+Equation~(\ref{eq:ewma}) exists exactly for cases like this.
+
+\medskip
+\textbf{Problem 6.}
+(a) At $t=1.2$: impostors $\le 1.2$ is just $1.1$, so $\text{FAR} = 1/4 = \mathbf{25\%}$.
+Owner scores $> 1.2$ is just $1.4$, so $\text{FRR} = 1/4 = \mathbf{25\%}$. \\
+(b) At $t=1.5$: impostors $\le 1.5$ is still only $1.1$, $\text{FAR} = \mathbf{25\%}$.
+Owner scores $>1.5$: none, $\text{FRR} = \mathbf{0\%}$. \\
+(c) They are already equal at $t = 1.2$, so $\text{EER} = \mathbf{25\%}$ at a
+threshold near $1.2$.
+
+\medskip
+\textbf{Problem 7.}
+\begin{align*}
+r_1 &= 0.3(3.0) + 0.7(1.0) = 0.90 + 0.70 = \mathbf{1.60}\\
+r_2 &= 0.3(3.5) + 0.7(1.60) = 1.05 + 1.12 = \mathbf{2.17}\\
+r_3 &= 0.3(3.2) + 0.7(2.17) = 0.96 + 1.519 = \mathbf{2.479}\\
+r_4 &= 0.3(3.6) + 0.7(2.479) = 1.08 + 1.735 = \mathbf{2.815}
+\end{align*}
+The alarm fires at \textbf{window 4}, the first time $r_t > 2.5$.
+Keystrokes typed first: $100 \times 4 = \mathbf{400}$.
+
+\medskip
+\textbf{Problem 8.}
+(a) $8 \times 7 = \mathbf{56}$ pairs. \quad $25 \times 24 = \mathbf{600}$ pairs. \\
+(b) People: $25/8 = \mathbf{3.1}$ times more.
+Pairs: $600/56 = \mathbf{10.7}$ times more. \\
+Three times the people gives almost eleven times the evidence. This is why
+recruiting more participants beats almost anything else.
+
+\medskip
+\textbf{Problem 9.}
+\[
+\text{SE} = \sqrt{\frac{0.10 \times 0.90}{100}} = \sqrt{\frac{0.09}{100}}
+= \sqrt{0.0009} = 0.03
+\]
+\[
+\text{95\% interval} = 0.10 \pm 1.96(0.03) = 0.10 \pm 0.0588
+\Rightarrow \mathbf{4.1\%\ \text{to}\ 15.9\%}
+\]
+Better than our current 29 windows, but still too wide: it spans ``good'' to
+``poor''. For a publishable claim you want several hundred windows from at least
+20 people.
+
+\medskip
+\textbf{Problem 10.}
+\[
+C_{\text{hw}} = 1200 \times 7000 + 5 \times 1200 \times 600
+= 8{,}400{,}000 + 3{,}600{,}000 = \mathbf{12{,}000{,}000}\ \text{BDT}
+\]
+\[
+C_{\text{kd}} = 300{,}000 + 600{,}000 + 500{,}000 = \mathbf{1{,}400{,}000}\ \text{BDT}
+\]
+\[
+\text{ratio} = 1{,}400{,}000 / 12{,}000{,}000 = \mathbf{11.7\%}
+\]
+At 500 desks the ratio was 28\%; at 1{,}200 desks it is 11.7\%. The software
+option gets \emph{relatively cheaper} as the bank grows, because $C_{\text{kd}}$
+does not depend on $W$ at all.
+
+%=====================================================================
+\newpage
+\section{Summary: the formulas on one page}
+
+\begin{center}
+\begin{tabular}{p{4.6cm}p{10.4cm}}
+\toprule
+\textbf{What} & \textbf{Formula} \\
+\midrule
+Hold time & $h = t_{\text{up}} - t_{\text{down}}$ \\[4pt]
+Gap time & $d = t_{\text{down}}(\text{next}) - t_{\text{down}}(\text{this})$ \\[4pt]
+Flight time & $u = d - h$ \quad (negative means the keys overlapped) \\[4pt]
+Spread & $\text{IQR} = Q_3 - Q_1$ \\[4pt]
+Feature count & $15 + 15 + 12 + 12 + 49 + 7 + 15 = 125$ \\[4pt]
+Windows in a day & $\lfloor R / N \rfloor$ \\[4pt]
+Learning days & $\text{round}(0.7 \times D)$ \\[4pt]
+Learned average & $\mu_i = \frac{1}{m}\sum_k x_i^{(k)}$ \\[4pt]
+Learned deviation & $a_i = \frac{1}{m}\sum_k |x_i^{(k)} - \mu_i|$ \\[4pt]
+\textbf{Window score} & $s(\mathbf{x}) = \frac{1}{|F|}\sum_{i \in F} \frac{|x_i - \mu_i|}{a_i}$ \\[6pt]
+False acceptance & $\text{FAR} = \dfrac{\text{impostors accepted}}{\text{all impostors}}$ \\[6pt]
+False rejection & $\text{FRR} = \dfrac{\text{owner windows flagged}}{\text{all owner windows}}$ \\[6pt]
+Equal error rate & EER $=$ FAR $=$ FRR, at the threshold where they meet \\[4pt]
+\textbf{Risk over time} & $r_t = \alpha s_t + (1-\alpha) r_{t-1}$, \quad $\alpha = 0.3$ \\[4pt]
+Keystrokes to catch & $N \times (\text{windows needed})$ \\[4pt]
+Impostor pairs & $P = n(n-1)$ \\[4pt]
+Uncertainty & $\text{SE} = \sqrt{p(1-p)/n}$, \quad 95\% $= p \pm 1.96\,\text{SE}$ \\[4pt]
+Hardware cost & $C_{\text{hw}} = W(c_{\text{dev}} + c_{\text{inst}}) + YWc_{\text{maint}}$ \\[4pt]
+Software cost & $C_{\text{kd}} = c_{\text{srv}} + c_{\text{integ}} + Yc_{\text{upkeep}}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\vspace{1cm}
+\begin{warn}{The three things to remember}
+\begin{enumerate}[nosep,leftmargin=*]
+\item \textbf{The score asks a question, it does not give a verdict.} It measures
+how many ``normal distances'' away a window sits. It is a reason to check.
+\item \textbf{Today's 13.8\% cannot yet be trusted.} With 29 exam windows the
+true value lies somewhere between 1.2\% and 26.4\%. The system is not wrong ---
+we simply do not have enough data to know.
+\item \textbf{More people is the cheapest improvement available.} Evidence grows
+as $n(n-1)$. Going from 5 people to 20 gives 19 times the test pairs.
+\end{enumerate}
+\end{warn}
+
+\end{document}

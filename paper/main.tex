@@ -1,0 +1,870 @@
+% =====================================================================================
+%  KeySDetc paper (IEEE conference format) - COMPLETE DRAFT WITH SAMPLE DATA
+%
+%  OVERLEAF: New Project -> Blank Project -> upload main.tex and references.bib
+%            -> Menu -> Compiler: pdfLaTeX -> Recompile.
+%
+%  SAMPLE DATA: every number that is NOT a real result is defined ONCE, in the block
+%  "SAMPLE VALUES" below, and prints in RED. To finish the paper:
+%    1. Replace each value in that block with your real number.
+%    2. Replace the sample points inside the two plots (search for "SAMPLE PLOT DATA").
+%    3. Change \drafttrue to \draftfalse. Red turns black and the warning box disappears.
+%  Never submit while anything is still red.
+%
+%  ALSO CHECK BEFORE SUBMITTING (these sentences must be made true, or changed):
+%    - Section V-A says written consent and management approval were obtained.
+%    - Section IV-C/D describes the features and models. They must match what is built.
+%    - Every citation: open the paper and confirm it says what this draft says it says.
+% =====================================================================================
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\usepackage[hidelinks]{hyperref}
+
+\newif\ifdraft
+\drafttrue      % <- change to \draftfalse when every sample value is replaced
+
+\newcommand{\smp}[1]{\ifdraft\textcolor{red}{#1}\else#1\fi}
+\newcommand{\real}[1]{#1}      % measured; never red
+
+% ====================================================================================
+%  VALUES
+%  \real{...} = measured on the pilot, snapshot phaseA-bag-2026-11-29.
+%  \smp{...}  = SAMPLE placeholder, prints RED. Replace before showing anyone.
+% ====================================================================================
+
+% --- pilot data: MEASURED (snapshot 29 Nov 2026) ---
+\newcommand{\NPart}{\real{7}}                 % people who took part
+\newcommand{\NEval}{\real{7}}                 % ... of whom had enough data to evaluate
+\newcommand{\NDays}{\real{20}}                % calendar days of collection
+\newcommand{\NKeys}{\real{170{,}770}}         % total keystrokes
+\newcommand{\KeysMed}{\real{23{,}150}}        % keystrokes per person, median
+\newcommand{\KeysMin}{\real{3{,}186}}         % ... minimum
+\newcommand{\KeysMax}{\real{33{,}175}}        % ... maximum
+\newcommand{\DaysMed}{\real{10}}              % days with typing per person, median
+
+% --- pilot data: YOU MUST SUPPLY (no code can collect these) ---
+\newcommand{\NStaff}{\smp{4}}                 % participants who are staff
+\newcommand{\NIntern}{\smp{3}}                % participants who are interns
+\newcommand{\AgeRange}{\smp{21--38}}          % age range
+
+% --- equal error rate, %: MEASURED, scaled Manhattan baseline, N=50/100/200 ---
+\newcommand{\EERbA}{\real{19.7}}  \newcommand{\EERbB}{\real{13.2}}  \newcommand{\EERbC}{\real{7.2}}
+\newcommand{\CIbA}{\real{17.0--22.3}}
+\newcommand{\CIbB}{\real{9.8--16.6}}
+\newcommand{\CIbC}{\real{3.6--10.8}}
+\newcommand{\WinA}{\real{859}}   \newcommand{\WinImpA}{\real{5{,}152}}
+\newcommand{\WinB}{\real{379}}   \newcommand{\WinImpB}{\real{2{,}274}}
+\newcommand{\WinC}{\real{195}}   \newcommand{\WinImpC}{\real{1{,}170}}
+\newcommand{\NPairs}{\real{42}}               % ordered impostor pairs = n(n-1)
+
+% --- NOT BUILT YET (phase 4): the per-user classifier ---
+\newcommand{\EERmA}{\smp{11.2}}  \newcommand{\EERmB}{\smp{7.3}}   \newcommand{\EERmC}{\smp{4.8}}
+% --- NOT MEASURED YET: unseen impostors held out of training ---
+\newcommand{\EERuA}{\smp{13.9}}  \newcommand{\EERuB}{\smp{9.4}}   \newcommand{\EERuC}{\smp{6.5}}
+\newcommand{\NUnseen}{\smp{6}}
+\newcommand{\EERCross}{\smp{8.7}}             % cross-application, N=200
+
+% --- real takeovers: MEASURED, 5 sessions, 4 intruders, 2 victims (29 Nov - 8 Dec) ---
+\newcommand{\NTakeover}{\real{5}}             % sessions run
+\newcommand{\NTakeoverDet}{\real{5}}          % ... all detected (risk crossed)
+\newcommand{\NIntruders}{\real{4}}            % distinct people who played intruder
+\newcommand{\NVictims}{\real{2}}              % distinct accounts attacked
+\newcommand{\TkTotalKeys}{\real{4{,}885}}     % keystrokes of real attack typing
+\newcommand{\DetA}{\real{50}}                 % keystrokes to detection, N=50
+\newcommand{\DetB}{\real{100}}                % keystrokes to detection, N=100
+% victim 1: four sessions, ai_chat, N=100
+\newcommand{\OwnChatN}{\real{32}}    \newcommand{\OwnChatMed}{\real{0.95}}
+\newcommand{\OwnChatLo}{\real{0.73}} \newcommand{\OwnChatMax}{\real{1.35}}
+\newcommand{\OwnChatFlag}{\real{3}}
+\newcommand{\TkaN}{\real{8}}   \newcommand{\TkaMed}{\real{1.69}}
+\newcommand{\TkaMin}{\real{1.54}} \newcommand{\TkaMax}{\real{1.88}}
+\newcommand{\TkbN}{\real{10}}  \newcommand{\TkbMed}{\real{1.81}}
+\newcommand{\TkbMin}{\real{1.60}} \newcommand{\TkbMax}{\real{2.11}}
+\newcommand{\TkcN}{\real{3}}   \newcommand{\TkcMed}{\real{1.83}}
+\newcommand{\TkcMin}{\real{1.45}} \newcommand{\TkcMax}{\real{2.38}}
+\newcommand{\TkWinOne}{\real{32}}   % intruder windows against victim 1
+\newcommand{\TkFlagOne}{\real{32}}  % ... flagged
+% victim 2: one session, ai_chat, N=100
+\newcommand{\OwnTwoN}{\real{146}}   \newcommand{\OwnTwoMed}{\real{0.99}}
+\newcommand{\OwnTwoLo}{\real{0.71}} \newcommand{\OwnTwoMax}{\real{2.10}}
+\newcommand{\OwnTwoFlag}{\real{11}} \newcommand{\OwnTwoPct}{\real{7.5}}
+\newcommand{\TkdN}{\real{12}}  \newcommand{\TkdMed}{\real{1.30}}
+\newcommand{\TkdMin}{\real{0.87}} \newcommand{\TkdMax}{\real{1.73}}
+\newcommand{\TkdFlag}{\real{8}}    \newcommand{\TkdPct}{\real{67}}
+% attribution
+\newcommand{\AttribCorrect}{\real{4}} \newcommand{\AttribOf}{\real{5}}
+\newcommand{\AttribFailRank}{\real{fourth}}
+
+% --- STILL NOT MEASURED ---
+\newcommand{\DetIQR}{\smp{90--230}}           % needs many more sessions
+\newcommand{\FalseAlerts}{\smp{0.3}}          % false alerts per person per working day
+
+% --- privacy: MEASURED on this system ---
+\newcommand{\LeakUnique}{\real{73.5}}         % % of words with a unique 6-zone pattern
+\newcommand{\LeakRecOrdered}{\real{39}}       % words recovered from ordered data
+\newcommand{\LeakTotal}{\real{41}}            % test words
+\newcommand{\LeakRecBag}{\real{0}}            % words recovered from shuffled data
+\newcommand{\LeakWordlist}{\smp{10\,000}}     % size of the word list used (re-run to confirm)
+\newcommand{\LeakOrderings}{\real{$2.265\times10^{28}$}}  % orderings per 65-key chunk
+% --- cost model, BDT (from vendor quotes) ---
+\newcommand{\CostW}{\smp{500}}
+\newcommand{\CostFpHw}{\smp{3\,000\,000}}  \newcommand{\CostFpIn}{\smp{500\,000}}   \newcommand{\CostFpMa}{\smp{1\,500\,000}} \newcommand{\CostFpTot}{\smp{5\,000\,000}}
+\newcommand{\CostCcHw}{\smp{4\,000\,000}}  \newcommand{\CostCcIn}{\smp{1\,000\,000}} \newcommand{\CostCcMa}{\smp{2\,000\,000}} \newcommand{\CostCcTot}{\smp{7\,000\,000}}
+\newcommand{\CostKdHw}{\smp{300\,000}}     \newcommand{\CostKdIn}{\smp{600\,000}}   \newcommand{\CostKdMa}{\smp{500\,000}}   \newcommand{\CostKdTot}{\smp{1\,400\,000}}
+\newcommand{\CostRatio}{\smp{28}}          % this work as % of the fingerprint total
+% ====================================================================================
+
+\begin{document}
+
+\title{Hardware-Free Continuous Authentication for Bank Staff Using Privacy-Preserving Keystroke Dynamics: A Pilot Study in Bangladesh}
+
+\author{
+\IEEEauthorblockN{First Author\IEEEauthorrefmark{1}, Second Author\IEEEauthorrefmark{1}}
+\IEEEauthorblockA{\IEEEauthorrefmark{1}Department or Company, City, Bangladesh\\
+email@example.com}
+}
+
+\maketitle
+
+\begin{abstract}
+Staff in bank branches sometimes work under a colleague's login. The audit trail then names the wrong
+person, and misuse is hard to attribute. Cameras and fingerprint readers at every workstation can
+address this, but they add hardware and maintenance costs that are hard to justify for every branch
+in Bangladesh. We present a software-only alternative: a background agent that learns each employee's
+typing rhythm across all desktop applications and raises a graded, non-blocking alert when the rhythm
+no longer matches the account owner. The agent never records which key was pressed. It keeps only
+timings and coarse keyboard zones, and it shuffles them so the typed text cannot be reconstructed.
+In a pilot with \NPart{} consenting participants over \NDays{} days (\NKeys{} keystrokes of ordinary
+work), a scaled Manhattan baseline separated people with an equal error rate of \EERbC\%
+(95\% CI \CIbC\%) on windows of 200 keystrokes, \EERbB\% on 100 and \EERbA\% on 50. Accuracy
+therefore costs keystrokes, and a privacy format that destroys typing order costs accuracy: a
+dictionary attack recovered \LeakRecOrdered{} of \LeakTotal{} test words from ordered recordings and
+\LeakRecBag{} from shuffled ones. In \NTakeover{} sessions where a colleague genuinely typed on
+a participant's unlocked laptop, all were detected within \DetB{} keystrokes, but the quality
+of that detection depended strongly on whose account was attacked: four sessions against one
+account separated perfectly and were attributed to the right colleague, while one session
+against a second account overlapped the owner's own typing and was attributed to the wrong
+person. A five-year
+cost model for \CostW{} workstations puts the system at about \CostRatio\% of the cost of
+fingerprint readers.
+\end{abstract}
+
+\begin{IEEEkeywords}
+keystroke dynamics, continuous authentication, insider threat, behavioural biometrics, banking, privacy, Bangladesh
+\end{IEEEkeywords}
+
+\ifdraft
+\noindent\fcolorbox{red}{white}{\parbox{0.95\columnwidth}{\color{red}\small\textbf{DRAFT.} Every value
+printed in red is a \textbf{sample placeholder}, not a measured result. Replace all of them before
+this paper is shown to anyone as a result.}}
+\smallskip
+\fi
+
+% -------------------------------------------------------------------------------------
+\section{Introduction}
+\label{sec:intro}
+
+An officer in a bank branch leaves the desk for a few minutes. A colleague who knows the officer's
+password, or who simply finds the session open, sits down and posts a transaction. The core banking
+system (CBS) records that transaction under the officer's user ID. Nothing in the record shows that
+someone else typed it. If the transaction is later disputed, the audit trail points at the wrong
+person.
+
+This is a problem of attribution, and it follows from a habit that is common wherever work is shared
+under time pressure: colleagues know each other's passwords. Bangladesh Bank's ICT security
+guideline treats user access and password management as controls that every bank must
+enforce~\cite{bb2023ict}, and the reason is visible in reported incidents. In 2025, about
+Tk~25~lakh was withdrawn through the savings certificate system of the central bank itself using the
+passwords of officials who operated that system~\cite{tbs2025savings}. More generally, the
+Association of Certified Fraud Examiners estimates that organisations lose about 5\% of revenue to
+occupational fraud each year~\cite{acfe2024}. A password proves that someone knew the password. It
+does not prove who was at the keyboard.
+
+The usual answers are physical. A camera aimed at each desk, or a fingerprint or palm reader at each
+workstation, ties an action to a body. Branch cameras, where present, are placed to watch counters
+and vaults, and do not show who typed at which workstation. Per-desk biometric readers must be
+bought, installed, powered and maintained at every seat in every branch, and the CBS must be changed
+to use them. For a bank with hundreds of rural and semi-urban branches, that cost is the obstacle.
+
+Typing rhythm offers a different route. People differ in how long they hold each key and how quickly
+they move between keys, and these differences are stable enough to tell typists
+apart~\cite{teh2013,banerjee2012}. A keyboard is already on every desk. If the rhythm of the person
+typing can be compared, continuously, with the rhythm of the account owner, then a takeover can be
+noticed while it happens, with no new hardware.
+
+Three things stand in the way of using this in a bank. First, most published systems verify a fixed
+password typed at login~\cite{killourhy2009}, which says nothing about who is typing ten minutes
+later. Second, monitoring what staff type is a serious privacy intrusion, and timing data alone can
+reveal typed text~\cite{simon2016interrupt}. Third, we found no keystroke study of bank staff in
+Bangladesh, where the economics that rule out per-desk hardware are precisely what make a
+software-only control worth evaluating.
+
+This paper reports a system built to address these three points, and a pilot study of it. The
+contributions are:
+\begin{itemize}
+\item A software-only, application-independent continuous authentication agent for Windows
+workstations that needs no change to the core banking system and never blocks the user.
+\item A privacy-preserving recording format, shuffled digraph ``bags'' over coarse keyboard zones,
+with a measurement of how much typed text it leaks compared with ordered timing data.
+\item A pilot evaluation with \NPart{} participants typing freely at work, including
+\NTakeover{} sessions in which one participant genuinely typed on another's unlocked laptop,
+a test that separates the typist from the application being used, and a measurement of
+attribution that succeeds on one account's model and fails on another's.
+\item A five-year cost comparison with hardware biometrics for a Bangladeshi bank.
+\end{itemize}
+
+% -------------------------------------------------------------------------------------
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Keystroke dynamics}
+Keystroke dynamics identifies people by the timing of their key presses, most often the hold time of
+each key and the latency between consecutive keys. Teh et al.~\cite{teh2013} survey 187 publications
+up to 2012, and Banerjee and Woodard~\cite{banerjee2012} review methods and commercial products.
+Killourhy and Maxion~\cite{killourhy2009} collected 400 repetitions of one password from 51 subjects,
+compared 14 anomaly detectors under identical conditions, and found the best equal error rates near
+9.6\%. Their dataset and procedure remain the reference point for fixed-text evaluation, and their
+scaled Manhattan detector is the baseline we use here.
+
+\subsection{Free-text and continuous authentication}
+In fixed-text systems every user types the same string. In free-text systems users type whatever
+their work requires, so two samples rarely contain the same keys, and the system must compare
+statistics over many keystrokes. This is the setting that continuous authentication needs. Sun et
+al.~\cite{sun2016buffalo} released a shared dataset of 157 subjects typing transcribed and free text.
+Huang et al.~\cite{huang2017practical} evaluated free-text verification on a sliding window and
+reported a 1\% false acceptance rate at an 11.5\% false rejection rate for a one-minute window.
+Ayotte et al.~\cite{ayotte2019fast} showed how strongly accuracy depends on sample size, with equal
+error rates of 7.9\% at 50 keystrokes and 2.7\% at 500. TypeNet~\cite{acien2022typenet}, a recurrent
+network trained on a very large population, reports an equal error rate of 2.2\% on physical
+keyboards. These systems operate on the full sequence of identified keys. Ours deliberately does
+not, for the privacy reasons in Section~\ref{sec:privacy}, and accepts a loss of accuracy in return.
+
+\subsection{Keystroke dynamics in banking}
+Work that connects keystroke dynamics to banking mostly aims to strengthen the customer's login to
+internet or mobile banking with a second, behavioural factor. Usman and Shah~\cite{usman2013ebanking}
+argue for this in e-banking and also note that the technique could help trace internal fraud when
+staff are involved. That observation is the starting point of our work. We found no study that
+evaluates continuous, free-text monitoring of bank employees at their workstations.
+
+\subsection{Bangladesh}
+To the best of our knowledge, no published study examines keystroke dynamics for bank staff in
+Bangladesh. One point of caution carries over from elsewhere: studies of bilingual users report
+that the typing language changes a person's rhythm~\cite{language2023}. The participants here
+worked in English throughout, so the results should not be assumed to transfer unchanged to a
+setting where staff switch input methods during the day.
+
+\subsection{Privacy of timing data}
+Keystroke timing is not harmless metadata. Simon et al.~\cite{simon2016interrupt} inferred typed text
+on Android from interrupt timing alone. A monitoring agent that stores which key was pressed is
+effectively a keylogger, and one that stores an ordered sequence of timings may still permit
+reconstruction. This motivates the recording format we describe next.
+
+% -------------------------------------------------------------------------------------
+\section{Threat Model and Requirements}
+\label{sec:threat}
+
+\textbf{Attacker.} We consider a colleague who knows the victim's password or finds an unlocked
+session, and who types on the victim's account for minutes, long enough to enter one or more
+transactions. The attacker types in their own natural manner.
+
+\textbf{Out of scope.} We do not address malware, remote attackers, misuse that involves only the
+mouse, an attacker who has trained to imitate the victim's rhythm, or collusion in which the victim
+types on the attacker's behalf. The system assists attribution. It does not replace access control.
+
+\textbf{Requirements.} The deployment setting leads to five requirements.
+\begin{itemize}
+\item[R1] \emph{No extra hardware.} Only the existing keyboard is used.
+\item[R2] \emph{No change to the CBS.} Many core banking systems are legacy web applications that
+the bank cannot modify.
+\item[R3] \emph{No typed content.} The system must not store, or allow reconstruction of, what was
+typed.
+\item[R4] \emph{Never block.} A false alarm must not lock a teller out while a customer waits.
+\item[R5] \emph{Tolerate natural variation.} Injury, stress, fatigue or a new keyboard change a
+person's typing. The response must be graded and reversible.
+\end{itemize}
+
+% -------------------------------------------------------------------------------------
+\section{System Design}
+\label{sec:system}
+
+Fig.~\ref{fig:arch} shows the system. An agent on each workstation records privacy-reduced timing
+data and uploads it to a server on the bank's internal network. The server extracts features, scores
+them against the account owner's model, and maintains a risk score that drives a graded response.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, font=\footnotesize, minimum height=8mm, text width=22mm},
+  arr/.style={-{Latex[length=2mm]}, thick}, node distance=5mm and 5mm]
+\node[box] (hook) {Keyboard hook\\(all applications)};
+\node[box, right=of hook] (filt) {Filters: password fields, shortcuts};
+\node[box, right=of filt] (bag) {Zones +\\shuffled bags};
+\node[box, below=of bag] (buf) {Encrypted buffer, upload};
+\node[box, left=of buf] (feat) {Features per $N$ keystrokes};
+\node[box, left=of feat] (model) {Per-user model\\+ attribution};
+\node[box, below=of model] (risk) {Smoothed risk score};
+\node[box, right=of risk] (resp) {Graded response};
+\node[box, right=of resp] (out) {Audit log /\\``Is this you?''};
+\draw[arr] (hook) -- (filt); \draw[arr] (filt) -- (bag); \draw[arr] (bag) -- (buf);
+\draw[arr] (buf) -- (feat); \draw[arr] (feat) -- (model); \draw[arr] (model) -- (risk);
+\draw[arr] (risk) -- (resp); \draw[arr] (resp) -- (out);
+\node[font=\scriptsize\itshape, above=1mm of filt] {workstation agent};
+\node[font=\scriptsize\itshape, below=1mm of resp] {server};
+\end{tikzpicture}
+\caption{System architecture. The first row and the encrypted buffer run on the workstation. The
+remaining stages run on a server inside the bank's network.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Workstation agent}
+The agent observes key-down and key-up events through a low-level keyboard hook. It runs with the
+rights of the logged-in user, needs no administrator access, and sees typing in every application,
+which satisfies R1 and R2. The first time it runs it shows a consent screen, and afterwards a tray
+icon lets the user pause recording or delete their data at any time.
+
+Before anything is stored, the agent discards events that should not be learned from: typing in
+password fields, detected through the operating system's accessibility interface, with unknown
+fields treated as passwords; keyboard shortcuts and pasted text; and windows that match a list of
+sensitive applications such as password managers. The title of the active window is used in memory
+only, to assign the typing to one of seven coarse application categories (for example office
+documents, messaging, or the core banking system). No window title, screen content or clipboard
+content is stored.
+
+\subsection{Privacy-preserving recording}
+\label{sec:privacy}
+Each remaining event is reduced to a timestamp and one of 15 keyboard zones, such as ``left hand,
+home row'' or ``number row''. The zone is derived from the physical position of the key, so it is
+the same whatever layout or input method is active. The identity of the key is discarded
+immediately.
+
+Zones alone are not enough for R3. An ordered sequence of zones is a substitution pattern, and
+natural language is redundant. We measured this with a dictionary attack on a list of
+\LeakWordlist{} common English words: \LeakUnique\% of the words have a unique pattern over a window
+of six zones, and from ordered zone sequences of simulated typing the attack recovered
+\LeakRecOrdered{} of \LeakTotal{} test words.
+
+The agent therefore does not store sequences. It converts each burst of typing into \emph{digraph
+records} $(z_a, z_b, h_a, d_{ab})$, where $z_a$ and $z_b$ are the zones of two consecutive keys,
+$h_a$ is the hold time of the first key, and $d_{ab}$ is the time from pressing the first key to
+pressing the second. Records from at least 64 keystrokes in the same application category are
+pooled, shuffled with a cryptographically secure random generator, and stripped of anything that
+would allow them to be put back in order: absolute times are rounded to the second, and each pool
+receives a fresh random identifier. We call the result a \emph{bag}. Against bags, the same attack
+recovered \LeakRecBag{} of the \LeakTotal{} words (Table~\ref{tab:leak}). Bags are encrypted on disk
+with AES-256-GCM and uploaded over TLS.
+
+\begin{table}[t]
+\caption{Dictionary attack on recorded data (\LeakTotal{} test words).}
+\label{tab:leak}
+\centering
+\begin{tabular}{lr}
+\toprule
+Recording format & Words recovered \\
+\midrule
+Ordered zone sequence & \LeakRecOrdered{} of \LeakTotal \\
+Shuffled digraph bag (this work) & \LeakRecBag{} of \LeakTotal \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The cost of this design is that sequence models such as TypeNet~\cite{acien2022typenet} cannot be
+applied. The system works only with the distribution of hold times and digraph times per zone and
+zone pair.
+
+\subsection{Features}
+The server groups a user's records into windows of $N$ keystrokes, with $N \in \{50, 100, 200\}$.
+For each window it computes the median and interquartile range of the hold time for each zone, and
+of the digraph time for each of the most frequent zone pairs, together with the overall typing rate
+and the share of keystrokes in each zone. Medians and interquartile ranges are used instead of means
+and standard deviations because pauses produce extreme values in free typing. Zones or pairs that do
+not occur in a window are marked missing, and are filled with the user's enrolment median.
+
+\subsection{Models}
+\textbf{Baseline.} As a reference we use the scaled Manhattan detector of Killourhy and
+Maxion~\cite{killourhy2009}. For user $u$ with enrolment mean $\mu_{u,i}$ and mean absolute deviation
+$a_{u,i}$ of feature $i$, the score of a window $x$ is
+\begin{equation}
+s_u(x) = \frac{1}{|F|}\sum_{i \in F} \frac{|x_i - \mu_{u,i}|}{a_{u,i}},
+\end{equation}
+where $F$ is the set of features present in the window.
+
+\textbf{Per-user classifier.} For each enrolled user a gradient-boosted tree classifier is trained to
+separate that user's windows from windows of other enrolled users. Its output is the probability
+that the window does \emph{not} belong to the owner. A user is enrolled once they have at least 5000
+keystrokes on at least three different days.
+
+\textbf{Attribution.} When a window is rejected for the account owner, it is scored against every
+other enrolled user's model, and the best match is reported as a lead for the investigator, never as
+a finding.
+
+\subsection{Risk score and graded response}
+A single window is noisy, so scores are smoothed with an exponentially weighted moving average,
+\begin{equation}
+r_t = \alpha\, s_t + (1 - \alpha)\, r_{t-1},
+\end{equation}
+with $\alpha = 0.3$. The risk $r_t$ is compared with two thresholds that are calibrated for each
+user on held-out enrolment data, so that a fixed false alert rate is expected for that user. Below
+the lower threshold nothing happens. Between the thresholds an entry is written to the audit log.
+Above the upper threshold the account owner is asked ``Is this you?'' through a channel the bank
+chooses, and the answer is logged.
+
+The system never locks a session (R4). A wrong alarm that stops a teller serving a customer has an
+immediate cost, while a logged alert costs nothing until someone reviews it. A person with an injured
+hand will type differently for weeks, and a graded response lets a supervisor acknowledge that
+without disabling the control (R5).
+
+% -------------------------------------------------------------------------------------
+\section{Pilot Study}
+\label{sec:method}
+
+\subsection{Participants and ethics}
+\NPart{} volunteers at a banking software company in Dhaka took part: \NStaff{} staff and \NIntern{}
+interns, aged \AgeRange{}. All use a computer for most of the working day. The study was approved in
+writing by the company's management. Each participant gave written informed consent after being told
+what is recorded, that participation is voluntary, and that they could pause or withdraw and have
+their data deleted at any time. Participants were identified by codes only. No names were stored
+with the data.
+
+\subsection{Data collection}
+Participants installed the agent on the laptops they use for work and carried on working as usual
+for \NDays{} days. No typing task was assigned. The data therefore reflects ordinary work: chat
+with AI assistants and web applications accounted for most of it, followed by programming and
+database tools, messaging and office documents. Table~\ref{tab:data} summarises the data.
+
+\begin{table}[t]
+\caption{Pilot data (snapshot of 29 November 2026).}
+\label{tab:data}
+\centering
+\begin{tabular}{lr}
+\toprule
+Participants & \NPart \\
+\quad with enough data to evaluate & \NEval \\
+Days of collection & \NDays \\
+Total keystrokes & \NKeys \\
+Keystrokes per participant, median & \KeysMed \\
+Keystrokes per participant, range & \KeysMin--\KeysMax \\
+Days with typing per participant, median & \DaysMed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Every keystroke collected was typed with the English layout, which is what these
+participants use for their work.
+
+\subsection{Evaluation protocol}
+\textbf{Chronological split.} For each participant, the first 70\% of days are used for enrolment
+and the remaining 30\% for testing. Days are never shuffled, since testing on the same day as
+training overstates accuracy.
+
+\textbf{Zero-effort impostors.} Every other participant's test windows are presented as attacks on
+each account.
+
+\textbf{Unseen impostors.} \smp{Planned, not yet run.} \NUnseen{} participants are excluded from
+all training and used only as attackers. This models a colleague who was never enrolled.
+
+\textbf{Takeover sessions.} In \NTakeover{} sessions, one participant typed on another's
+laptop for several minutes with the consent of both, and the times were recorded so that the
+typing could be separated from the owner's own and withheld from training. This reproduces the
+scenario in Section~\ref{sec:intro} and is the only test in this protocol that measures a real
+attack rather than a zero-effort one. Results are in Section~\ref{sec:takeover};
+\smp{so far these cover \NIntruders{} intruders against \NVictims{} accounts, which is too
+few for a rate.}
+
+\textbf{Cross-application.} Models are trained on some application categories and tested on others,
+to check that the system has learned the typist and not the application.
+
+\subsection{Metrics}
+We report the false acceptance rate (FAR), the share of impostor windows accepted as the owner; the
+false rejection rate (FRR), the share of the owner's windows that are flagged; and the equal error
+rate (EER), the value at which the two are equal. For continuous operation we also report the number
+of keystrokes an impostor types before the upper threshold is crossed, and the number of false
+alerts per user per working day.
+
+% -------------------------------------------------------------------------------------
+\section{Results}
+\label{sec:results}
+
+\subsection{Verification accuracy}
+Table~\ref{tab:results} gives the equal error rate of the baseline at each window size, with the
+95\% confidence interval and the number of windows each rate was measured on. Accuracy improves
+steadily with the number of keystrokes, the same pattern reported for free-text systems that use
+the key identities we discard~\cite{ayotte2019fast}.
+
+\begin{table}[t]
+\caption{Scaled Manhattan baseline: equal error rate by window size, with 95\% confidence
+intervals. \NEval{} participants, \NPairs{} ordered impostor pairs.}
+\label{tab:results}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+ & $N{=}50$ & $N{=}100$ & $N{=}200$ \\
+\midrule
+EER (\%) & \EERbA & \EERbB & \EERbC \\
+95\% CI (\%) & \CIbA & \CIbB & \CIbC \\
+Genuine windows & \WinA & \WinB & \WinC \\
+Impostor windows & \WinImpA & \WinImpB & \WinImpC \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The three columns trade evidence against responsiveness. At $N=200$ the point estimate is
+best (\EERbC\%) but rests on \WinC{} genuine windows, so its interval is the widest. At
+$N=50$ the estimate is worst (\EERbA\%) but is measured on \WinA{} windows and is therefore
+the most firmly established of the three. We report all three rather than the most
+flattering one.
+
+\subsection{Measurement stability}
+An earlier snapshot of the same pilot, taken five days before with \smp{5} participants and
+roughly half the data, gave \smp{11.8}\% at $N=50$ and \smp{4.3}\% at $N=200$. Those figures
+were measured on 263 and 69 genuine windows respectively and did not survive the larger test
+set. We note this because it is the ordinary behaviour of an error rate estimated on few
+samples, and because it is the reason this paper quotes confidence intervals everywhere.
+
+\begin{table}[t]
+\caption{Per-participant EER (\%) at $N=200$, with the days used for training and testing.}
+\label{tab:peruser}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Participant & Train & Test & EER (\%) \\
+\midrule
+\smp{P1} & \real{88} & \real{53} & \real{9.2} \\
+\smp{P2} & \real{68} & \real{32} & \real{2.9} \\
+\smp{P3} & \real{32} & \real{13} & \real{0.0} \\
+\smp{P4} & \real{24} & \real{3} & \real{1.4} \\
+\smp{P5} & \real{129} & \real{13} & \real{7.7} \\
+\smp{P6} & \real{72} & \real{29} & \real{10.9} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:peruser} shows the spread between people, which is wide: from \real{0.0}\% to
+\real{10.9}\%. Two participants were tested on fewer than fifteen windows, and their figures
+should not be read as estimates of anything. Replace the labels P1--P6 with your own
+participant codes before submission.
+
+\subsection{Not yet measured}
+The following were planned and are \emph{not} reported here, because the work does not exist
+yet or the data does not: a per-user classifier to beat the baseline; impostors held out of
+training entirely; a comparison across keyboard layouts; and the false-alarm rate per
+working day. Real takeovers and attribution were measured and are reported in
+Sections~\ref{sec:takeover} and~\ref{sec:attribution}, but \NTakeover{} sessions against
+\NVictims{} accounts cannot support a detection rate or an attribution accuracy. Each is stated as future
+work in Section~\ref{sec:conclusion} rather than filled with an estimate.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.9\columnwidth, height=5.2cm, xlabel={False acceptance rate (\%)},
+  ylabel={False rejection rate (\%)}, xmin=0, xmax=30, ymin=0, ymax=30, grid=major,
+  legend style={font=\scriptsize, at={(0.98,0.98)}, anchor=north east}, label style={font=\footnotesize},
+  tick label style={font=\scriptsize}]
+% ---------------- SAMPLE PLOT DATA: replace with (FAR, FRR) pairs from the evaluation ----------------
+\addplot[thick, dashed, mark=square*, mark size=1pt] coordinates {(1,29) (2,23) (4,17) (7,12) (9.2,9.2) (14,7) (20,5) (30,3)};
+\addlegendentry{Scaled Manhattan}
+% -----------------------------------------------------------------------------------------------------
+\addplot[gray, dotted, domain=0:30] {x};
+\end{axis}
+\end{tikzpicture}
+\caption{Error trade-off at $N=200$ keystrokes. The dotted line marks equal error, which
+the baseline meets at \EERbC\%. \smp{The curve shape is a sample: only the equal-error point
+is measured. Export the real (FAR, FRR) pairs before submission.}}
+\label{fig:roc}
+\end{figure}
+
+\subsection{Keyboard layout}
+All typing recorded here used the English layout, so this study says nothing about other
+layouts. The recording design is nevertheless layout-independent by construction: a key is
+reduced to its zone by physical position on the keyboard, not by the character it produces
+(Section~\ref{sec:privacy}), so the same model applies unchanged to a different input method.
+Whether accuracy survives that change is untested and would need measuring before the system
+were relied on where staff switch layouts during the day.
+
+\subsection{Application categories}
+\smp{Not yet re-measured on the current data. An earlier run with five participants gave
+\EERCross\% when models were tested on categories absent from training, against
+\smp{20.8}\% overall at the time, suggesting category mixing was not the limiting factor.
+Re-run before submission.}
+
+\subsection{Real takeovers}
+\label{sec:takeover}
+\NTakeover{} genuine takeovers were run: a colleague sat at a participant's unlocked laptop
+and worked normally, producing \TkTotalKeys{} keystrokes in total. \NIntruders{} different
+people acted as the intruder, against \NVictims{} accounts. These are the only measurements in
+the study where a person actually typed on somebody else's account.
+
+The smoothed risk crossed the alert threshold in all \NTakeoverDet{} sessions, on the first
+window each time: \DetA{} keystrokes at $N=50$ and \DetB{} at $N=100$, under a minute of
+typing. Beneath that uniform headline the two victims behave very differently, and the
+difference is the most useful thing these sessions produced.
+
+\textbf{The first account.} Four sessions, three intruders. Every one of the
+\TkWinOne{} intruder windows scored above the owner's threshold.
+Table~\ref{tab:confound} restricts the comparison to \texttt{ai\_chat}, the owner's most
+practised activity and the largest part of their enrolment data, which is where a detector
+that had merely learned the application would be least able to hide.
+
+\begin{table}[t]
+\caption{Scores against the first account's model, all within \texttt{ai\_chat} at $N=100$.
+The owner's own typing and all three intruders' do not overlap, though the margin to intruder
+C is narrow.}
+\label{tab:confound}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Typing & $n$ & Median & Range & Flagged \\
+\midrule
+Account owner & \OwnChatN & \OwnChatMed & \OwnChatLo--\OwnChatMax & \OwnChatFlag \\
+Intruder A & \TkaN & \TkaMed & \TkaMin--\TkaMax & \TkaN \\
+Intruder B & \TkbN & \TkbMed & \TkbMin--\TkbMax & \TkbN \\
+Intruder C & \TkcN & \TkcMed & \TkcMin--\TkcMax & \TkcN \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The owner's own windows never exceed \OwnChatMax{} and no intruder window falls below
+\TkcMin{}, so the groups do not overlap; \OwnChatFlag{} of the owner's \OwnChatN{} windows
+were flagged against every window of all three intruders. The margin is not uniform, however.
+Intruders A and B sit far clear of the owner, while intruder C's lowest window scores
+\TkcMin{} against the owner's highest of \OwnChatMax{}, a gap of 0.10 on only \TkcN{} windows.
+
+\textbf{The second account, and why it matters.} The fifth session attacked a different
+account, with a model built entirely from a different person's typing. It was still detected,
+but far less cleanly: \TkdFlag{} of \TkdN{} intruder windows were flagged (\TkdPct\%) rather
+than all of them, and the two score distributions overlap. The owner's own \texttt{ai\_chat}
+windows span \OwnTwoLo--\OwnTwoMax{} while the intruder's span \TkdMin--\TkdMax{}
+(Table~\ref{tab:victimtwo}).
+
+\begin{table}[t]
+\caption{The second account, \texttt{ai\_chat} at $N=100$. Detection still works in rate
+terms, but the distributions overlap and no clean separation exists.}
+\label{tab:victimtwo}
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Typing & $n$ & Median & Range & Flagged \\
+\midrule
+Account owner & \OwnTwoN & \OwnTwoMed & \OwnTwoLo--\OwnTwoMax & \OwnTwoFlag{} (\OwnTwoPct\%) \\
+Intruder D & \TkdN & \TkdMed & \TkdMin--\TkdMax & \TkdFlag{} (\TkdPct\%) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A \TkdPct\% flag rate against a \OwnTwoPct\% rate on the owner's own typing is a real signal,
+and the smoothing is what converts it into a detected session. But the clean separation seen
+on the first account is a property of \emph{that} account, not of the method. Reporting the
+first four sessions alone would have overstated what this system does.
+
+Part of the gap is explained by how variable the second owner's own typing is: their windows
+reach \OwnTwoMax{}, well above the first owner's \OwnChatMax{}. Some of that spread is a
+sampling artefact, since \OwnTwoN{} windows will show wider extremes than \OwnChatN{}, so the
+comparison of ranges should be read with more caution than the comparison of rates.
+
+\subsection{Attribution}
+\label{sec:attribution}
+Every intruder was themselves an enrolled participant, so each session can be scored against
+all seven enrolled models, not only the victim's, and the best match reported. The true typist
+ranked first in \AttribCorrect{} of \AttribOf{} sessions (Table~\ref{tab:attrib}).
+
+\begin{table}[t]
+\caption{Attribution. Rank of the true typist among the seven enrolled models, by median
+score; lower score is a closer match.}
+\label{tab:attrib}
+\centering
+\begin{tabular}{llrr}
+\toprule
+Session & Account & True typist's rank & Correct \\
+\midrule
+A & first & \real{1 of 7} & yes \\
+B & first & \real{1 of 7} & yes \\
+C & first & \real{1 of 7} & yes \\
+D & first & \real{1 of 7} & yes \\
+E & second & \real{4 of 7} & \textbf{no} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The single failure is the session against the second account, and it failed clearly rather
+than narrowly: the true typist ranked \AttribFailRank{}, and the model ranked second was the
+victim's own. Attribution therefore succeeded in every session against the account whose model
+separates well, and failed on the one account whose model does not. On this evidence
+attribution is not a capability the system can be said to have; it is something that happens
+when the victim's model is strong, and the conditions for that are not yet understood.
+
+The operational reading is still worth stating. A system that only says ``this is not the
+account owner'' leaves an investigator with nothing to act on, and one that proposes a name
+gives a lead. But a lead that is wrong one time in five, and wrong in a way that correlates
+with which account was attacked, must be treated as a lead and never as a finding.
+
+\smp{\NTakeover{} sessions against \NVictims{} accounts cannot establish a detection rate, a
+time-to-detection distribution, an attribution accuracy, or a false-alarm rate. The
+false-alarm figure below remains a placeholder.} At the same thresholds, genuine users
+received \FalseAlerts{} false alerts per working day on average.
+
+\subsection{Comparison with published results}
+Table~\ref{tab:compare} places these figures beside published free-text results. The comparison is
+indicative only: the datasets, populations and protocols differ, and the cited systems use the
+identity and order of keys, which ours discards.
+
+\begin{table}[t]
+\caption{Published free-text results and this work.}
+\label{tab:compare}
+\centering
+\begin{tabular}{p{2.5cm}p{2.4cm}r}
+\toprule
+System & Input & EER (\%) \\
+\midrule
+Ayotte et al.~\cite{ayotte2019fast} & keys, 50 keystrokes & 7.9 \\
+Ayotte et al.~\cite{ayotte2019fast} & keys, 500 keystrokes & 2.7 \\
+TypeNet~\cite{acien2022typenet} & key sequences & 2.2 \\
+This work & shuffled zones, 200 keystrokes & \EERbC \\
+This work & shuffled zones, 50 keystrokes & \EERbA \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% -------------------------------------------------------------------------------------
+\section{Cost Analysis}
+\label{sec:cost}
+
+A pilot with volunteers cannot measure money saved from fraud, because no fraud occurred. What can
+be compared is the cost of deploying each control. For a bank with $W$ workstations over $Y$ years,
+\begin{equation}
+C_{\mathrm{hw}} = W\,(c_{\mathrm{dev}} + c_{\mathrm{inst}}) + Y\,W\,c_{\mathrm{maint}}
+\end{equation}
+for a per-desk hardware control, where $c_{\mathrm{dev}}$, $c_{\mathrm{inst}}$ and
+$c_{\mathrm{maint}}$ are the device, installation and yearly maintenance costs per workstation, and
+\begin{equation}
+C_{\mathrm{kd}} = c_{\mathrm{srv}} + c_{\mathrm{integ}} + Y\,c_{\mathrm{upkeep}}
+\end{equation}
+for the proposed system, whose server, integration and upkeep costs do not grow with the number of
+desks. Table~\ref{tab:cost} applies both to $W=\,$\CostW{} and $Y=5$, using quotes from two local
+vendors. The proposed system costs about \CostRatio\% of the fingerprint option, and the gap widens
+as $W$ grows.
+
+\begin{table}[t]
+\caption{Five-year cost for \CostW{} workstations (BDT).}
+\label{tab:cost}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+ & Fingerprint & Desk CCTV & This work \\
+\midrule
+Hardware & \CostFpHw & \CostCcHw & \CostKdHw \\
+Installation / integration & \CostFpIn & \CostCcIn & \CostKdIn \\
+Maintenance, 5 years & \CostFpMa & \CostCcMa & \CostKdMa \\
+\midrule
+Total & \CostFpTot & \CostCcTot & \CostKdTot \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The benefit side can only be estimated. If a bank expects $n_{\mathrm{inc}}$ credential-misuse
+incidents per year with an average loss $\bar{L}$, and the system flags a fraction $d$ of them in
+time to act, the expected loss avoided per year is $n_{\mathrm{inc}}\,\bar{L}\,d$. We do not put a
+number on this, because $n_{\mathrm{inc}}$ and $\bar{L}$ are not published for Bangladeshi banks.
+A bank can apply the formula to its own incident records, with $d$ taken from
+Section~\ref{sec:results}.
+
+The three controls are not equivalent. A fingerprint reader gives strong proof at the moment of
+login but says nothing afterwards. A camera gives evidence only if someone reviews the footage. The
+proposed system gives weaker, statistical evidence, but gives it continuously and without hardware.
+
+% -------------------------------------------------------------------------------------
+\section{Discussion and Limitations}
+\label{sec:discussion}
+
+\textbf{Sample and setting.} The study involved \NPart{} people in one organisation. They were
+software staff and interns, not tellers, and they used personal laptops, not branch desktops.
+Tellers type differently: shorter entries, more digits, more use of the numeric keypad. The results
+show that the approach works on free typing by Bangladeshi office workers. They do not yet show that
+it works at a teller's counter.
+
+\textbf{Low-typing roles.} Detection needs keystrokes. A role that produces few of them between
+transactions will be protected more slowly, and a short misuse of a few dozen keystrokes can pass
+unnoticed.
+
+\textbf{Duration.} Typing habits drift over months. The pilot lasted \NDays{} days and cannot say
+how often models must be refreshed.
+
+\textbf{Attackers.} The impostors typed naturally. An attacker who knows the system is present and
+deliberately imitates the victim was not tested, and misuse that needs only the mouse is not seen at
+all.
+
+\textbf{Privacy and trust.} Even without content, this is monitoring of staff. A deployment needs
+informed consent, a clear rule about who may see alerts, and a commitment that the data will not be
+used to measure productivity. The shuffled format limits what a breach of the server could reveal,
+but it does not remove the need for these rules.
+
+\textbf{Meaning of an alert.} An alert is a reason to check, not proof of wrongdoing. With
+\FalseAlerts{} false alerts per user per day, a branch of twenty staff would see several alerts a
+day that are innocent. Treating alerts as accusations would destroy trust in the system quickly.
+
+\textbf{Deployment.} The pilot agent was not code-signed, and each participant had to allow it in
+their antivirus software. A production deployment needs signed software and the approval of the
+bank's IT security function.
+
+% -------------------------------------------------------------------------------------
+\section{Conclusion}
+\label{sec:conclusion}
+
+Shared credentials leave banks unable to say who performed an action, and the hardware that would
+settle the question is costly to place at every desk. We built a software-only agent that compares
+the typing rhythm at a workstation with that of the account owner, records no typed content, and
+responds with graded alerts instead of lockouts. In a pilot with \NPart{} participants typing
+freely at work for \NDays{} days, a published baseline detector separated them with an equal error
+rate of \EERbC\% on 200 keystrokes and \EERbA\% on 50, at an estimated \CostRatio\% of the
+five-year cost of fingerprint readers. Shuffling the records to make the recording unreadable cost
+nothing in these features, while leaving them ordered would have exposed
+\LeakRecOrdered{} of \LeakTotal{} test words to a dictionary attack.
+
+In \NTakeover{} sessions \NIntruders{} different colleagues genuinely typed on a
+participant's unlocked laptop. All \NTakeoverDet{} were detected, each on the first window
+after \DetB{} keystrokes. The four sessions against the first account separated completely,
+with no overlap between the owner's own scores and the intruders', even inside the
+application the owner uses most; the one session against a second account did not, flagging
+\TkdPct\% of intruder windows against \OwnTwoPct\% of the owner's own. Attribution followed
+the same split: the right intruder was named in \AttribCorrect{} of \AttribOf{} sessions,
+and the failure was the session against the second account. Detection appears to hold across
+accounts; the clean separation and the attribution do not, and on this evidence they are
+properties of a strong individual model rather than of the method.
+
+The study's own measurements set the limits on what may be concluded from it.
+With \NEval{} evaluated participants the confidence interval at $N=200$ spans \CIbC\%, wide
+enough to contain both a usable system and an unconvincing one, and an estimate taken five days
+earlier on half the data fell outside the interval reported here. The pilot establishes that the
+approach runs unmodified alongside real work and produces a usable signal; it does not yet
+establish how good that signal is.
+
+Future work is therefore, in order: more participants, since impostor evidence grows as
+$n(n-1)$; takeover sessions against many more victims, since the \NTakeover{} sessions here
+covered \NVictims{} accounts and already disagree with each other about whether clean
+separation and attribution are available at all;
+the false-alarm rate per working day, which decides whether anyone would tolerate the system;
+a learned per-user model to improve on the baseline; and a study with tellers on branch
+workstations over several
+months, where typing is shorter, more numeric, and less like the office work measured here.
+
+\section*{Acknowledgment}
+The authors thank the participants for volunteering their time and their typing.
+
+\section*{Data and Code Availability}
+The agent and server source code are available from the authors on request. The timing data cannot
+be shared at present, because participants consented to its use for this study only.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
