@@ -1,7 +1,7 @@
 # Copy to agent.yaml next to keysdetc-agent.exe (or into %LOCALAPPDATA%\KeySDetc).
 # Leave server_url empty to run local-only (nothing leaves the machine).
 server_url: ""              # e.g. https://keysdetc.bank.local:8443
-enrollment_code: ""         # given to you by the PoC admin
+enrollment_code: ""         # your personal one-time code from the PoC admin
 tls_verify: cert.pem        # the server's certificate file, placed in this same folder (or true / a full path)
 upload_interval_s: 180
 

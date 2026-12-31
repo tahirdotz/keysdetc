@@ -101,6 +101,7 @@ separate network). Tell me, and I will add a "save to file" option to the agent 
 |---|---|
 | `./keysdetc.sh status` | Is everything running? Shows the server, the database, the health check and free disk space. |
 | `./keysdetc.sh users` | **The daily check** (Part 6): every person's key counts and when they last uploaded. |
+| `./keysdetc.sh invite P2` | Make a **one-time install code** for one person (here `P2`). One code connects one laptop, and it expires after 7 days. |
 | `./keysdetc.sh start` | Start the server (for the office network). |
 | `./keysdetc.sh stop` | Stop the server. The data is kept. |
 | `./keysdetc.sh logs` | The last 50 lines of the server's log, if something looks wrong. |
@@ -143,7 +144,7 @@ cd ~/Desktop
 zip -r KeySDetc-source.zip KeySDetc -x "*/.venv/*" "*/.git/*" "*/.env" "*/certs/key.pem" "*__pycache__*" "*.egg-info/*"
 ```
 This leaves out the server's secrets (`.env`, `key.pem`) on purpose. It **includes** the laptops' ready-made settings
-(`deploy/hr-server/for-laptops`: the server address, the enrollment code and the server's public certificate).
+(`deploy/hr-server/for-laptops`: the server address and the server's public certificate).
 You get `KeySDetc-source.zip` on your Desktop.
 
 ### Step 3.2 Install Python 3.11 on the Windows PC
@@ -178,6 +179,7 @@ This takes **5 to 15 minutes**. A lot of text scrolls by. That is normal. When i
 Open the new folder `dist\KeySDetc`. You should see `agent.yaml` and `cert.pem` in it (the build put them there).
 Open `agent.yaml` with Notepad (right-click > Open with > Notepad). The second line should be
 `server_url: "https://172.17.231.72:8450"`. Do not change anything. Close it.
+(The `enrollment_code` line is filled in later, separately on each laptop.)
 
 ### Step 3.7 Make the zip
 Right-click the `KeySDetc` folder inside `dist` > **Send to > Compressed (zipped) folder**. Rename it `KeySDetc-agent.zip`.
@@ -207,11 +209,17 @@ If the laptop has another antivirus (Avast, Kaspersky, Norton ...), add the same
 Right-click `KeySDetc-agent.zip` > **Properties** > tick **Unblock** if shown > OK. Then **Extract All** into `C:\KeySDetc-agent`.
 
 ### Step 4.3 Install
-Open `C:\KeySDetc-agent\KeySDetc` (the zip has a `KeySDetc` folder inside) and **double-click `install.cmd`**. A black window runs for a few seconds, then the consent window opens.
+First make this person's one-time install code. On the server (Step 2.1), run `./keysdetc.sh invite P1` (use their own code instead of `P1`).
+It prints a line like `enrollment_code: "K7QF-9MXT-2HRD"`.
+
+On the laptop, open `C:\KeySDetc-agent\KeySDetc` (the zip has a `KeySDetc` folder inside). Open `agent.yaml` with Notepad,
+replace the line that starts with `enrollment_code` with the line from the server, save and close.
+
+Then **double-click `install.cmd`**. A black window runs for a few seconds, then the consent window opens.
 (If it does not work: click the folder's address bar, type `powershell`, Enter, then run
 `powershell -ExecutionPolicy Bypass -File .\install.ps1`.)
 - If Windows shows a blue **"Windows protected your PC"** window: click **More info** then **Run anyway**.
-- A window titled **KeySDetc - consent** opens. Read it. In "Your employee ID" **type a code for this person (like `P1`)**, tick the box, and click **I agree**.
+- A window titled **KeySDetc - consent** opens. Read it. In "Your employee ID" **type this person's code (like `P1`), exactly as you typed it after `invite`**, tick the box, and click **I agree**.
   (The box starts with the Windows user name. Replace it so no real name goes to the server.)
 - A small **green icon** appears near the clock (click the little arrow `^` if you do not see it). Green means recording.
 
@@ -268,9 +276,10 @@ Do this after Part 4 worked on one laptop. Each person needs about 10 minutes. S
 - They do **nothing special**. They just work normally. It works in every program.
 - If somebody else uses their laptop, they **Pause** first (otherwise the test learns the wrong person).
 
-### Step 5.2 Give each person two things
+### Step 5.2 Prepare three things for each person
 1. `KeySDetc-agent.zip` (from Step 3.7)
 2. Their own code: `P1`, `P2`, `P3` ... Write down who got which code, **only for yourself**.
+3. A one-time install code. On the server, run `./keysdetc.sh invite P2` with their own code. Make one for each laptop. It works once and expires after 7 days.
 
 ### Step 5.3 On each laptop: let Windows allow it
 This is the same as Step 4.1:
@@ -289,6 +298,10 @@ cd $env:USERPROFILE\Downloads
 Unblock-File .\KeySDetc-agent.zip
 Expand-Archive .\KeySDetc-agent.zip -DestinationPath C:\KeySDetc-agent -Force
 cd C:\KeySDetc-agent\KeySDetc
+notepad agent.yaml
+```
+In Notepad, replace the line that starts with `enrollment_code` with the line that `invite` printed. Save, close, and run:
+```powershell
 .\install.cmd
 ```
 Then:
@@ -415,9 +428,10 @@ Also delete any backup files you copied to your Mac. After this, nothing of the 
 | **Defender removed something** | Windows Security > Protection history > the item > Actions > **Allow on device** / Restore. Then add the exclusions in Step 4.1 and extract the zip again. |
 | No green icon on a laptop | Click the little `^` near the clock. Or start it from the Start menu (type `keysdetc-agent`). If it still does not start, run `keysdetc-agentc.exe` in PowerShell and tell me the red text. |
 | Consent window did not open | It only opens the first time. If they pressed "No, thanks", run the `install.ps1` command again. |
-| Agent is running but the person never appears in `./keysdetc.sh users` | On the laptop run `keysdetc-agentc.exe status` and read the last line: it shows the last upload error. A connection error means the laptop cannot reach the server (see the first row). An SSL or certificate error means `cert.pem` is missing from the install folder `%LOCALAPPDATA%\Programs\KeySDetc`. |
+| Agent is running but the person never appears in `./keysdetc.sh users` | On the laptop run `keysdetc-agentc.exe status` and read the last line: it shows the last upload error. A connection error means the laptop cannot reach the server (see the first row). A **403** error means the install code is wrong, already used or expired, or the employee ID typed on the laptop is not the one after `invite`. Make a new code, put it in `agent.yaml` in the install folder, then exit the agent from the tray icon and start it again. If the ID was typed wrong, run `uninstall.cmd` and install again. An SSL or certificate error means `cert.pem` is missing from the install folder `%LOCALAPPDATA%\Programs\KeySDetc`. |
 | Typing feels slow or laggy | Tell me immediately, with the laptop model. Press Pause meanwhile. |
-| A forgotten admin key / enrollment code | They are in `deploy/hr-server/.env` on your Mac and in `~/keysdetc/.env` on the server. |
+| A forgotten admin key | It is in `deploy/hr-server/.env` on your Mac and in `~/keysdetc/.env` on the server. |
+| A lost install code | Codes are shown once. Run `./keysdetc.sh invite P2` again. The new code replaces the old one. |
 | Want to see what is stored | On the laptop: `keysdetc-agentc.exe dump`. Show people this so they can see it is only numbers. |
 
 ---
@@ -458,7 +472,7 @@ cd C:\KeySDetc-agent\KeySDetc
 .\install.cmd
 ```
 `install.cmd` stops the old version, puts the new one in place, and starts it.
-- The person's code (`P2` ...) and their data **are kept**. The consent window does **not** open again.
+- The person's code (`P2` ...) and their data **are kept**. The consent window does **not** open again, and no new install code is needed.
 - If Windows says "Windows protected your PC": **More info** > **Run anyway**.
 - The **green icon** comes back near the clock.
 
@@ -574,6 +588,7 @@ would be learned as A's own typing, which both corrupts A's model and destroys t
 | Is everything running? | server, in `~/keysdetc` | `./keysdetc.sh status` |
 | Start / stop the server | same | `./keysdetc.sh start` / `./keysdetc.sh stop` |
 | See everyone's status | same | `./keysdetc.sh users` |
+| Connect a new laptop | same | `./keysdetc.sh invite P2` |
 | Back up the data | same | `./keysdetc.sh backup` |
 | Remove one person's data | same | `./keysdetc.sh delete P1` |
 | See how well detection works | same | `./keysdetc.sh analyze` |
