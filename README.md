@@ -225,17 +225,24 @@ One machine (your own PC is enough) runs the API and PostgreSQL in Docker. Every
 ends up here; laptops only buffer data until it is uploaded.
 
 ```bash
-cp .env.example .env                                  # set the three secrets
+cp .env.example .env                                  # set the two secrets
 keysdetc-server make-cert certs <this PC's IP>        # HTTPS; then uncomment the two TLS lines in .env
 docker compose up -d --build
 curl --cacert certs/cert.pem https://<this PC's IP>:8443/v1/health
+```
+
+Issue a one-time code for each laptop. It works once, for that person only, and expires after 7 days:
+
+```bash
+curl --cacert certs/cert.pem -H "X-API-Key: <admin key>" -H "Content-Type: application/json" \
+     -d '{"employee_id": "P2"}' https://<ip>:8443/v1/enrollment-codes
 ```
 
 Each intern's `agent.yaml` (ship it and `cert.pem` together inside the agent folder; see docs/SETUP_GUIDE.md):
 
 ```yaml
 server_url: https://<this PC's IP>:8443
-enrollment_code: <KEYSDETC_ENROLLMENT_CODE from .env>
+enrollment_code: <this person's one-time code>
 tls_verify: cert.pem          # cert.pem sits in the same folder as agent.yaml
 ```
 
@@ -247,7 +254,8 @@ curl --cacert certs/cert.pem -H "X-API-Key: <admin key>" https://<ip>:8443/v1/us
 
 | Endpoint | Caller | Purpose |
 |---|---|---|
-| `POST /v1/devices/register` | agent | enrollment code → device token |
+| `POST /v1/enrollment-codes` | admin | one-time code for one person and one laptop |
+| `POST /v1/devices/register` | agent | one-time code → device token |
 | `POST /v1/ingest` | agent | upload chunks (idempotent, gzip) |
 | `DELETE /v1/users/me/data` | agent | "Delete my data" |
 | `GET /v1/risk/{user_id}` | CBS | score, tier, attributed user |

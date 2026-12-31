@@ -19,7 +19,7 @@ def default_data_dir() -> Path:
 @dataclass
 class AgentConfig:
     server_url: str = ""                 # empty = local-only mode (nothing is uploaded)
-    enrollment_code: str = ""            # shared secret handed out by the PoC admin
+    enrollment_code: str = ""            # this person's one-time code from the PoC admin
     tls_verify: object = True            # True | False | path to a CA bundle (internal CA)
     upload_interval_s: int = 180
     upload_batch: int = 200

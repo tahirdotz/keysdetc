@@ -16,7 +16,7 @@ from typing import Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from .. import __version__
@@ -27,17 +27,28 @@ from .db import make_engine, make_session_factory
 from .gzip_request import GzipRequestMiddleware
 from .models import (
     Alert, AuditLog, Burst, Device, DigraphEvent, Feature, KeystrokeEvent, Model, RiskState, Score,
-    User, aware, utcnow,
+    TakeoverSession, User, aware, utcnow,
 )
 from .scoring import NullScorer
 
 DAY_NS = 86_400_000_000_000
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"      # no I, L, O, 0 or 1: people copy these by hand
+CODE_VALID_FOR = timedelta(days=7)
 _bearer = HTTPBearer(auto_error=False, scheme_name="deviceToken")
 _api_key = APIKeyHeader(name="X-API-Key", auto_error=False, scheme_name="adminKey")
 
 
 def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _new_code() -> str:
+    """Like K7QF-9MXT-2HRD: 59 random bits."""
+    return "-".join("".join(secrets.choice(CODE_ALPHABET) for _ in range(4)) for _ in range(3))
+
+
+def _hash_code(code: str) -> str:
+    return _hash("".join(c for c in code.upper() if c.isalnum()))      # dashes, spaces and case do not matter
 
 
 def create_app(settings: Optional[Settings] = None, engine=None, scorer=None) -> FastAPI:
@@ -86,12 +97,25 @@ def create_app(settings: Optional[Settings] = None, engine=None, scorer=None) ->
         u = s.get(User, uid) if uid is not None else None
         return S.UserRef(user_id=u.id, employee_id=u.employee_id, display_name=u.display_name) if u else None
 
-    def wipe_user_data(s: Session, uid: int) -> dict[str, int]:
-        """Everything collected or derived from this user's typing. Keeps the user/device rows."""
-        out = {}
-        for model in (DigraphEvent, KeystrokeEvent, Feature, Score, Alert, Model, RiskState, Burst):
-            out[model.__tablename__] = s.execute(delete(model).where(model.user_id == uid)).rowcount
-        return out
+    def wipe_user_data(s: Session, u: User) -> dict[str, int]:
+        """Everything collected or derived from this user's typing. Keeps the user/device rows.
+
+        Includes the impostor tests they took part in. What they typed on somebody else's laptop
+        is stored under the owner's id, so those bursts are found through the session record.
+        """
+        sessions = select(TakeoverSession.id).where(or_(
+            TakeoverSession.owner_user_id == u.id,
+            TakeoverSession.impostor_user_id == u.id,
+            TakeoverSession.impostor_label == u.employee_id))       # recorded before they enrolled
+        in_session = select(Burst.burst_id).where(Burst.takeover_session_id.in_(sessions))
+        wipe = [(m, or_(m.user_id == u.id, m.burst_id.in_(in_session)))
+                for m in (DigraphEvent, KeystrokeEvent, Feature, Score)]
+        wipe += [(m, m.user_id == u.id) for m in (Alert, Model, RiskState)]
+        # last, because the statements above look the bursts and sessions up
+        wipe += [(Burst, or_(Burst.user_id == u.id, Burst.takeover_session_id.in_(sessions))),
+                 (TakeoverSession, TakeoverSession.id.in_(sessions))]
+        return {m.__tablename__: s.execute(delete(m).where(which).execution_options(
+            synchronize_session=False)).rowcount for m, which in wipe}
 
     # ------------------------------------------------------------------ health
     @app.get("/v1/health", response_model=S.Health, tags=["ops"])
@@ -107,17 +131,15 @@ def create_app(settings: Optional[Settings] = None, engine=None, scorer=None) ->
     @app.post("/v1/devices/register", response_model=S.RegisterResponse, tags=["agent"],
               summary="Register an agent installation; returns its device token (shown once)")
     def register(body: S.RegisterRequest, s: Session = Depends(db)):
-        if not settings.enrollment_code or not hmac.compare_digest(body.enrollment_code, settings.enrollment_code):
-            raise HTTPException(403, "wrong enrollment code")
         emp = body.employee_id.strip()
-        user = s.scalar(select(User).where(User.employee_id == emp))
-        if user is None:
-            user = User(employee_id=emp, display_name=emp)
-            s.add(user)
-            s.flush()
-            audit(s, "system", "user_created", user.id, via="agent_registration")
-        if not user.active:
-            raise HTTPException(403, "user is deactivated")
+        # Check and use up the code in one statement, so two laptops cannot both use it.
+        used = s.execute(update(User).where(
+            User.employee_id == emp, User.active.is_(True), User.enroll_code_hash == _hash_code(body.enrollment_code),
+            User.enroll_code_expires_at > utcnow(),
+        ).values(enroll_code_hash=None, enroll_code_expires_at=None).execution_options(synchronize_session=False))
+        if used.rowcount != 1:
+            raise HTTPException(403, "this enrollment code is wrong, used or expired, or belongs to another employee id")
+        user = user_by_employee_id(s, emp)
         token = secrets.token_urlsafe(32)
         dev = Device(user_id=user.id, hostname=body.hostname, token_hash=_hash(token),
                      agent_version=body.agent_version, last_seen_at=utcnow())
@@ -163,7 +185,7 @@ def create_app(settings: Optional[Settings] = None, engine=None, scorer=None) ->
     @app.delete("/v1/users/me/data", response_model=S.DeleteResult, tags=["agent"],
                 summary='"Delete my data" from the tray icon: removes everything collected from this user')
     def delete_my_data(dev: Device = Depends(device), s: Session = Depends(db)):
-        deleted = wipe_user_data(s, dev.user_id)
+        deleted = wipe_user_data(s, s.get(User, dev.user_id))
         audit(s, f"device:{dev.id}", "user_data_deleted", dev.user_id, deleted=deleted, by="user")
         s.commit()
         return S.DeleteResult(deleted=deleted)
@@ -285,6 +307,24 @@ def create_app(settings: Optional[Settings] = None, engine=None, scorer=None) ->
         s.commit()
         return summary(s, u)
 
+    @app.post("/v1/enrollment-codes", response_model=S.EnrollmentCode, status_code=201, tags=["users"],
+              summary="Issue a one-time code that registers one laptop for one person (creates the user if new)")
+    def issue_enrollment_code(body: S.EnrollmentCodeRequest, _a: str = Depends(admin), s: Session = Depends(db)):
+        emp = body.employee_id.strip()
+        u = s.scalar(select(User).where(User.employee_id == emp))
+        if u is None:
+            u = User(employee_id=emp, display_name=emp, active=True)
+            s.add(u)
+            s.flush()
+            audit(s, "admin", "user_created", u.id, via="enrollment_code")
+        if not u.active:
+            raise HTTPException(409, "user is deactivated")
+        code = _new_code()
+        u.enroll_code_hash, u.enroll_code_expires_at = _hash_code(code), utcnow() + CODE_VALID_FOR
+        audit(s, "admin", "enrollment_code_issued", u.id)
+        s.commit()
+        return S.EnrollmentCode(employee_id=emp, enrollment_code=code, expires_at=aware(u.enroll_code_expires_at))
+
     @app.get("/v1/users/{user_id}", response_model=S.UserSummary, tags=["users"])
     def get_user(user_id: str, _a: str = Depends(admin), s: Session = Depends(db)):
         return summary(s, user_by_employee_id(s, user_id))
@@ -317,7 +357,7 @@ def create_app(settings: Optional[Settings] = None, engine=None, scorer=None) ->
                 summary="Delete a user's data; purge=true also removes the user and revokes their devices")
     def delete_user_data(user_id: str, purge: bool = False, _a: str = Depends(admin), s: Session = Depends(db)):
         u = user_by_employee_id(s, user_id)
-        deleted = wipe_user_data(s, u.id)
+        deleted = wipe_user_data(s, u)
         audit(s, "admin", "user_data_deleted", u.id, deleted=deleted, purge=purge, employee_id=u.employee_id)
         if purge:
             deleted["devices"] = s.execute(delete(Device).where(Device.user_id == u.id)).rowcount

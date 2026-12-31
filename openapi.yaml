@@ -285,6 +285,33 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - adminKey: []
+  /v1/enrollment-codes:
+    post:
+      tags:
+      - users
+      summary: Issue a one-time code that registers one laptop for one person (creates the user if new)
+      operationId: issue_enrollment_code_v1_enrollment_codes_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnrollmentCodeRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrollmentCode'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - adminKey: []
   /v1/users/{user_id}:
     get:
       tags:
@@ -624,6 +651,36 @@ components:
       - required
       - ready
       title: Enrollment
+    EnrollmentCode:
+      properties:
+        employee_id:
+          type: string
+          title: Employee Id
+        enrollment_code:
+          type: string
+          title: Enrollment Code
+          description: shown once; goes into agent.yaml on this person's laptop
+        expires_at:
+          type: string
+          format: date-time
+          title: Expires At
+      type: object
+      required:
+      - employee_id
+      - enrollment_code
+      - expires_at
+      title: EnrollmentCode
+    EnrollmentCodeRequest:
+      properties:
+        employee_id:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Employee Id
+      type: object
+      required:
+      - employee_id
+      title: EnrollmentCodeRequest
     HTTPValidationError:
       properties:
         detail:
@@ -690,6 +747,7 @@ components:
         enrollment_code:
           type: string
           title: Enrollment Code
+          description: the one-time code issued to this employee_id
         employee_id:
           type: string
           maxLength: 64

@@ -13,7 +13,7 @@ from keysdetc.server.models import (
     Alert, AuditLog, Base, Burst, DigraphEvent, KeystrokeEvent, RiskState, User, aware, utcnow,
 )
 
-from .conftest import ADMIN, CODE, bag_chunk, ingest, register
+from .conftest import ADMIN, bag_chunk, enrollment_code, ingest, register
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -123,9 +123,10 @@ def test_invalid_chunks_are_rejected_with_422(client, db, mutate):
 
 def test_deactivated_user_is_refused(client):
     _, auth = register(client)
+    code = enrollment_code(client, "E1")
     assert client.patch("/v1/users/E1", headers=ADMIN, json={"active": False}).json()["active"] is False
     assert ingest(client, auth, [bag_chunk()]).status_code == 403
-    assert client.post("/v1/devices/register", json={"enrollment_code": CODE, "employee_id": "E1"}).status_code == 403
+    assert client.post("/v1/devices/register", json={"enrollment_code": code, "employee_id": "E1"}).status_code == 403
 
 
 # ------------------------------------------------------------------ users
@@ -259,7 +260,7 @@ def test_admin_purge_removes_user_and_revokes_devices(client, db):
 
 
 # ------------------------------------------------- real agent -> real server
-def test_agent_pipeline_uploads_to_live_server_end_to_end(app, db, tmp_path):
+def test_agent_pipeline_uploads_to_live_server_end_to_end(app, client, db, tmp_path):
     import random
     import socket
 
@@ -294,7 +295,8 @@ def test_agent_pipeline_uploads_to_live_server_end_to_end(app, db, tmp_path):
             t = ev[-1].ts_ns + 5_000_000_000
         n_chunks = store.count()
         assert n_chunks == 6
-        up = Uploader(AgentConfig(server_url=f"http://127.0.0.1:{port}", enrollment_code=CODE), store, str(uuid.uuid4()))
+        code = enrollment_code(client, "INTERN-7")
+        up = Uploader(AgentConfig(server_url=f"http://127.0.0.1:{port}", enrollment_code=code), store, str(uuid.uuid4()))
         assert up.run_once() == n_chunks and store.count() == 0
 
         u = db.scalars(select(User)).one()
