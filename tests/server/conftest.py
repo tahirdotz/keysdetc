@@ -8,13 +8,12 @@ from keysdetc.server.config import Settings
 from keysdetc.server.db import make_engine, make_session_factory, upgrade
 
 ADMIN = {"X-API-Key": "admin-key-123"}
-CODE = "enroll-code-123"
 
 
 @pytest.fixture
 def settings(tmp_path):
     return Settings(database_url=f"sqlite:///{tmp_path / 'server.db'}", admin_key=ADMIN["X-API-Key"],
-                    enrollment_code=CODE, enroll_min_keys=100)
+                    enroll_min_keys=100)
 
 
 @pytest.fixture
@@ -36,9 +35,16 @@ def db(app):
         yield s
 
 
+def enrollment_code(client, employee_id):
+    r = client.post("/v1/enrollment-codes", headers=ADMIN, json={"employee_id": employee_id})
+    assert r.status_code == 201, r.text
+    return r.json()["enrollment_code"]
+
+
 def register(client, employee_id="E1", hostname="pc-1"):
-    r = client.post("/v1/devices/register", json={"enrollment_code": CODE, "employee_id": employee_id,
-                                                   "hostname": hostname, "agent_version": "0.1.0"})
+    r = client.post("/v1/devices/register", json={"enrollment_code": enrollment_code(client, employee_id),
+                                                   "employee_id": employee_id, "hostname": hostname,
+                                                   "agent_version": "0.1.0"})
     assert r.status_code == 200, r.text
     body = r.json()
     return body, {"Authorization": f"Bearer {body['device_token']}"}

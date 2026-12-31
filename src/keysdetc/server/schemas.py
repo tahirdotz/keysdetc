@@ -14,8 +14,18 @@ MAX_NS = 600_000_000_000         # sanity bound only (a key can be held for a lo
 UUID_RE = r"^[0-9a-fA-F-]{36}$"
 
 
+class EnrollmentCodeRequest(BaseModel):
+    employee_id: str = Field(min_length=1, max_length=64)
+
+
+class EnrollmentCode(BaseModel):
+    employee_id: str
+    enrollment_code: str = Field(..., description="shown once; goes into agent.yaml on this person's laptop")
+    expires_at: datetime
+
+
 class RegisterRequest(BaseModel):
-    enrollment_code: str
+    enrollment_code: str = Field(..., description="the one-time code issued to this employee_id")
     employee_id: str = Field(min_length=1, max_length=64)
     hostname: str = Field(default="", max_length=128)
     agent_version: str = Field(default="", max_length=32)

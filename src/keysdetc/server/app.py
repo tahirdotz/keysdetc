@@ -32,12 +32,23 @@ from .models import (
 from .scoring import NullScorer
 
 DAY_NS = 86_400_000_000_000
+CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"      # no I, L, O, 0 or 1: people copy these by hand
+CODE_VALID_FOR = timedelta(days=7)
 _bearer = HTTPBearer(auto_error=False, scheme_name="deviceToken")
 _api_key = APIKeyHeader(name="X-API-Key", auto_error=False, scheme_name="adminKey")
 
 
 def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _new_code() -> str:
+    """Like K7QF-9MXT-2HRD: 59 random bits."""
+    return "-".join("".join(secrets.choice(CODE_ALPHABET) for _ in range(4)) for _ in range(3))
+
+
+def _hash_code(code: str) -> str:
+    return _hash("".join(c for c in code.upper() if c.isalnum()))      # dashes, spaces and case do not matter
 
 
 def create_app(settings: Optional[Settings] = None, engine=None, scorer=None) -> FastAPI:
@@ -120,17 +131,15 @@ def create_app(settings: Optional[Settings] = None, engine=None, scorer=None) ->
     @app.post("/v1/devices/register", response_model=S.RegisterResponse, tags=["agent"],
               summary="Register an agent installation; returns its device token (shown once)")
     def register(body: S.RegisterRequest, s: Session = Depends(db)):
-        if not settings.enrollment_code or not hmac.compare_digest(body.enrollment_code, settings.enrollment_code):
-            raise HTTPException(403, "wrong enrollment code")
         emp = body.employee_id.strip()
-        user = s.scalar(select(User).where(User.employee_id == emp))
-        if user is None:
-            user = User(employee_id=emp, display_name=emp)
-            s.add(user)
-            s.flush()
-            audit(s, "system", "user_created", user.id, via="agent_registration")
-        if not user.active:
-            raise HTTPException(403, "user is deactivated")
+        # Check and use up the code in one statement, so two laptops cannot both use it.
+        used = s.execute(update(User).where(
+            User.employee_id == emp, User.active.is_(True), User.enroll_code_hash == _hash_code(body.enrollment_code),
+            User.enroll_code_expires_at > utcnow(),
+        ).values(enroll_code_hash=None, enroll_code_expires_at=None).execution_options(synchronize_session=False))
+        if used.rowcount != 1:
+            raise HTTPException(403, "this enrollment code is wrong, used or expired, or belongs to another employee id")
+        user = user_by_employee_id(s, emp)
         token = secrets.token_urlsafe(32)
         dev = Device(user_id=user.id, hostname=body.hostname, token_hash=_hash(token),
                      agent_version=body.agent_version, last_seen_at=utcnow())
@@ -297,6 +306,24 @@ def create_app(settings: Optional[Settings] = None, engine=None, scorer=None) ->
         audit(s, "admin", "user_created", u.id)
         s.commit()
         return summary(s, u)
+
+    @app.post("/v1/enrollment-codes", response_model=S.EnrollmentCode, status_code=201, tags=["users"],
+              summary="Issue a one-time code that registers one laptop for one person (creates the user if new)")
+    def issue_enrollment_code(body: S.EnrollmentCodeRequest, _a: str = Depends(admin), s: Session = Depends(db)):
+        emp = body.employee_id.strip()
+        u = s.scalar(select(User).where(User.employee_id == emp))
+        if u is None:
+            u = User(employee_id=emp, display_name=emp, active=True)
+            s.add(u)
+            s.flush()
+            audit(s, "admin", "user_created", u.id, via="enrollment_code")
+        if not u.active:
+            raise HTTPException(409, "user is deactivated")
+        code = _new_code()
+        u.enroll_code_hash, u.enroll_code_expires_at = _hash_code(code), utcnow() + CODE_VALID_FOR
+        audit(s, "admin", "enrollment_code_issued", u.id)
+        s.commit()
+        return S.EnrollmentCode(employee_id=emp, enrollment_code=code, expires_at=aware(u.enroll_code_expires_at))
 
     @app.get("/v1/users/{user_id}", response_model=S.UserSummary, tags=["users"])
     def get_user(user_id: str, _a: str = Depends(admin), s: Session = Depends(db)):
