@@ -1,5 +1,5 @@
 # Server + PostgreSQL for the pilot.
-#   cp .env.example .env    (and edit the three secrets)
+#   cp .env.example .env    (and edit the two secrets)
 #   docker compose up -d --build
 services:
   db:
@@ -28,7 +28,6 @@ services:
     environment:
       KEYSDETC_DATABASE_URL: postgresql+psycopg://keysdetc:${POSTGRES_PASSWORD}@db:5432/keysdetc
       KEYSDETC_ADMIN_KEY: ${KEYSDETC_ADMIN_KEY:?set KEYSDETC_ADMIN_KEY in .env}
-      KEYSDETC_ENROLLMENT_CODE: ${KEYSDETC_ENROLLMENT_CODE:?set KEYSDETC_ENROLLMENT_CODE in .env}
       KEYSDETC_TZ_OFFSET_HOURS: ${KEYSDETC_TZ_OFFSET_HOURS:-6}
       KEYSDETC_TLS_CERT: ${KEYSDETC_TLS_CERT:-}
       KEYSDETC_TLS_KEY: ${KEYSDETC_TLS_KEY:-}
