@@ -44,7 +44,9 @@ def main() -> int:
             ev = type_text(text * 2, start_ns=t, rng=random.Random(i))
             feed(proc, ev)
             t = ev[-1].ts_ns + 5_000_000_000
-        cfg = AgentConfig(server_url=URL, enrollment_code=os.environ["KEYSDETC_ENROLLMENT_CODE"], tls_verify=CERT)
+        r = requests.post(f"{URL}/v1/enrollment-codes", json={"employee_id": EMP}, headers=ADMIN, verify=CERT, timeout=10)
+        r.raise_for_status()
+        cfg = AgentConfig(server_url=URL, enrollment_code=r.json()["enrollment_code"], tls_verify=CERT)
         up = Uploader(cfg, store, str(uuid.uuid4()))
         sent = up.run_once()
         print(f"uploaded {sent} chunks, {store.count()} left on the 'laptop'")

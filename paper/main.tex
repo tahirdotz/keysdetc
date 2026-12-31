@@ -28,8 +28,6 @@
 \usepackage{url}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning}
-\usepackage{pgfplots}
-\pgfplotsset{compat=1.16}
 \usepackage[hidelinks]{hyperref}
 
 \newif\ifdraft
@@ -128,7 +126,7 @@
 
 \begin{document}
 
-\title{Hardware-Free Continuous Authentication for Bank Staff Using Privacy-Preserving Keystroke Dynamics: A Pilot Study in Bangladesh}
+\title{How Much Do Individual Key Timings Improve Typist Verification? A Paired Benchmark and a Workplace Pilot in Bangladesh}
 
 \author{
 \IEEEauthorblockN{First Author\IEEEauthorrefmark{1}, Second Author\IEEEauthorrefmark{1}}
@@ -139,26 +137,21 @@ email@example.com}
 \maketitle
 
 \begin{abstract}
-Staff in bank branches sometimes work under a colleague's login. The audit trail then names the wrong
-person, and misuse is hard to attribute. Cameras and fingerprint readers at every workstation can
-address this, but they add hardware and maintenance costs that are hard to justify for every branch
-in Bangladesh. We present a software-only alternative: a background agent that learns each employee's
-typing rhythm across all desktop applications and raises a graded, non-blocking alert when the rhythm
-no longer matches the account owner. The agent never records which key was pressed. It keeps only
-timings and coarse keyboard zones, and it shuffles them so the typed text cannot be reconstructed.
-In a pilot with \NPart{} consenting participants over \NDays{} days (\NKeys{} keystrokes of ordinary
-work), a scaled Manhattan baseline separated people with an equal error rate of \EERbC\%
-(95\% CI \CIbC\%) on windows of 200 keystrokes, \EERbB\% on 100 and \EERbA\% on 50. Accuracy
-therefore costs keystrokes, and a privacy format that destroys typing order costs accuracy: a
-dictionary attack recovered \LeakRecOrdered{} of \LeakTotal{} test words from ordered recordings and
-\LeakRecBag{} from shuffled ones. In \NTakeover{} sessions where a colleague genuinely typed on
-a participant's unlocked laptop, all were detected within \DetB{} keystrokes, but the quality
-of that detection depended strongly on whose account was attacked: four sessions against one
-account separated perfectly and were attributed to the right colleague, while one session
-against a second account overlapped the owner's own typing and was attributed to the wrong
-person. A five-year
-cost model for \CostW{} workstations puts the system at about \CostRatio\% of the cost of
-fingerprint readers.
+Do individual key timings improve verification enough to justify collecting
+more detailed typing data? We compared a shuffled keyboard-zone representation
+with position-specific timing models on identical sessions from 51 typists
+in a public fixed-prompt dataset. For 50, 100 and 200 holds, the zone model's
+held-out half total error rates were 17.23\%, 16.53\% and 13.25\%.
+A 19-feature position model achieved 13.24\%, 12.51\% and 13.40\%.
+The advantage was concentrated in shorter windows. At 200 holds the paired
+difference was 0.15 percentage points, with a 95\% interval from $-2.59$ to
+$+3.25$. This leaves practical equivalence unresolved.
+Separately, a workplace pilot with \NPart{} volunteers in Bangladesh evaluated
+only the zone representation. Its \NTakeover{} labelled takeover sessions
+illustrate variation across accounts. We describe a controlled protocol
+that scores the same volunteer trials with every model while keeping
+impostor observations out of enrolment and calibration.
+
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -211,9 +204,15 @@ reveal typed text~\cite{simon2016interrupt}. Third, we found no keystroke study 
 Bangladesh, where the economics that rule out per-desk hardware are precisely what make a
 software-only control worth evaluating.
 
-This paper reports a system built to address these three points, and a pilot study of it. The
-contributions are:
+Our primary question is how much verification error changes when a model
+uses finer timing categories. Our working hypothesis is that the benefit
+diminishes with more observations. A second question concerns whether the
+same pattern persists when one person takes over another person's workstation.
+The public benchmark addresses the first question. The workplace pilot
+motivates the second. We contribute the following evidence.
 \begin{itemize}
+\item A paired comparison of eleven scoring configurations on identical fixed-prompt
+trials, including a controlled change in the granularity of hold times.
 \item A software-only, application-independent continuous authentication agent for Windows
 workstations that needs no change to the core banking system and never blocks the user.
 \item A privacy-preserving recording format, shuffled digraph ``bags'' over coarse keyboard zones,
@@ -248,8 +247,10 @@ reported a 1\% false acceptance rate at an 11.5\% false rejection rate for a one
 Ayotte et al.~\cite{ayotte2019fast} showed how strongly accuracy depends on sample size, with equal
 error rates of 7.9\% at 50 keystrokes and 2.7\% at 500. TypeNet~\cite{acien2022typenet}, a recurrent
 network trained on a very large population, reports an equal error rate of 2.2\% on physical
-keyboards. These systems operate on the full sequence of identified keys. Ours deliberately does
-not, for the privacy reasons in Section~\ref{sec:privacy}, and accepts a loss of accuracy in return.
+keyboards. Cross-study differences cannot isolate the effect of key identity.
+Dhakal et al.~\cite{dhakal2018} describe variation in press overlap and
+hand alternation. We test whether contrasts between same-side and opposite-side
+letter pairs provide additional information for verification.
 
 \subsection{Keystroke dynamics in banking}
 Work that connects keystroke dynamics to banking mostly aims to strengthen the customer's login to
@@ -384,12 +385,14 @@ applied. The system works only with the distribution of hold times and digraph t
 zone pair.
 
 \subsection{Features}
-The server groups a user's records into windows of $N$ keystrokes, with $N \in \{50, 100, 200\}$.
-For each window it computes the median and interquartile range of the hold time for each zone, and
-of the digraph time for each of the most frequent zone pairs, together with the overall typing rate
-and the share of keystrokes in each zone. Medians and interquartile ranges are used instead of means
-and standard deviations because pauses produce extreme values in free typing. Zones or pairs that do
-not occur in a window are marked missing, and are filled with the user's enrolment median.
+The offline analyser groups shuffled records by account, local day, application
+category and keyboard layout. It drops incomplete tails. Each pilot window
+contains $N\in\{50,100,200\}$ digraph records. Each burst loses its final
+unpaired hold. This distinction matters when estimating detection delay.
+The 125 features include zone hold medians and interquartile ranges, timing
+by transition class, selected pair medians, global timing summaries,
+overlap and pause fractions and zone shares. Conditional medians require
+three observations and spreads require five. Missing features are skipped.
 
 \subsection{Models}
 \textbf{Baseline.} As a reference we use the scaled Manhattan detector of Killourhy and
@@ -398,23 +401,27 @@ $a_{u,i}$ of feature $i$, the score of a window $x$ is
 \begin{equation}
 s_u(x) = \frac{1}{|F|}\sum_{i \in F} \frac{|x_i - \mu_{u,i}|}{a_{u,i}},
 \end{equation}
-where $F$ is the set of features present in the window.
+where $F$ includes features observed in the test window with at least five
+enrolment values and positive mean absolute deviation. With fewer than 15
+usable conditional features, the zone detector abstains. The score is a
+distance. The log variant replaces each scaled deviation $d$ with
+$\ln(1+d)$ before averaging.
 
-\textbf{Per-user classifier.} For each enrolled user a gradient-boosted tree classifier is trained to
-separate that user's windows from windows of other enrolled users. Its output is the probability
-that the window does \emph{not} belong to the owner. A user is enrolled once they have at least 5000
-keystrokes on at least three different days.
+\textbf{Enrolment.} The workplace evaluator requires ten training windows
+and a later test day. The proposed per-user boosted classifier has no
+measured results and is outside the comparison.
 
 \textbf{Attribution.} When a window is rejected for the account owner, it is scored against every
 other enrolled user's model, and the best match is reported as a lead for the investigator, never as
 a finding.
 
 \subsection{Risk score and graded response}
-A single window is noisy, so scores are smoothed with an exponentially weighted moving average,
+The following describes a proposed response policy. The default ingest
+service has no active scorer. The offline takeover analysis smooths scores with an exponentially weighted moving average,
 \begin{equation}
 r_t = \alpha\, s_t + (1 - \alpha)\, r_{t-1},
 \end{equation}
-with $\alpha = 0.3$. The risk $r_t$ is compared with two thresholds that are calibrated for each
+with $\alpha = 0.3$. A future live policy would compare $r_t$ with two thresholds calibrated for each
 user on held-out enrolment data, so that a fixed false alert rate is expected for that user. Below
 the lower threshold nothing happens. Between the thresholds an entry is written to the audit log.
 Above the upper threshold the account owner is asked ``Is this you?'' through a channel the bank
@@ -498,7 +505,9 @@ alerts per user per working day.
 
 \subsection{Verification accuracy}
 Table~\ref{tab:results} gives the equal error rate of the baseline at each window size, with the
-95\% confidence interval and the number of windows each rate was measured on. Accuracy improves
+nominal 95\% interval and window counts. The interval uses a normal
+approximation based on genuine windows alone. It omits dependence between
+trials and threshold uncertainty and should be read as descriptive. Accuracy improves
 steadily with the number of keystrokes, the same pattern reported for free-text systems that use
 the key identities we discard~\cite{ayotte2019fast}.
 
@@ -526,34 +535,11 @@ the most firmly established of the three. We report all three rather than the mo
 flattering one.
 
 \subsection{Measurement stability}
-An earlier snapshot of the same pilot, taken five days before with \smp{5} participants and
-roughly half the data, gave \smp{11.8}\% at $N=50$ and \smp{4.3}\% at $N=200$. Those figures
-were measured on 263 and 69 genuine windows respectively and did not survive the larger test
-set. We note this because it is the ordinary behaviour of an error rate estimated on few
-samples, and because it is the reason this paper quotes confidence intervals everywhere.
-
-\begin{table}[t]
-\caption{Per-participant EER (\%) at $N=200$, with the days used for training and testing.}
-\label{tab:peruser}
-\centering
-\begin{tabular}{lrrr}
-\toprule
-Participant & Train & Test & EER (\%) \\
-\midrule
-\smp{P1} & \real{88} & \real{53} & \real{9.2} \\
-\smp{P2} & \real{68} & \real{32} & \real{2.9} \\
-\smp{P3} & \real{32} & \real{13} & \real{0.0} \\
-\smp{P4} & \real{24} & \real{3} & \real{1.4} \\
-\smp{P5} & \real{129} & \real{13} & \real{7.7} \\
-\smp{P6} & \real{72} & \real{29} & \real{10.9} \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Table~\ref{tab:peruser} shows the spread between people, which is wide: from \real{0.0}\% to
-\real{10.9}\%. Two participants were tested on fewer than fifteen windows, and their figures
-should not be read as estimates of anything. Replace the labels P1--P6 with your own
-participant codes before submission.
+The archived participant breakdown for $N=200$ covers six accounts and
+143 genuine windows, whereas the pooled snapshot reports seven accounts
+and 195 windows. We withhold the incomplete breakdown pending verification
+of the 52-window discrepancy. The pilot estimates are provisional. All
+paired comparisons below use the separately reproducible public dataset.
 
 \subsection{Not yet measured}
 The following were planned and are \emph{not} reported here, because the work does not exist
@@ -564,25 +550,7 @@ Sections~\ref{sec:takeover} and~\ref{sec:attribution}, but \NTakeover{} sessions
 \NVictims{} accounts cannot support a detection rate or an attribution accuracy. Each is stated as future
 work in Section~\ref{sec:conclusion} rather than filled with an estimate.
 
-\begin{figure}[t]
-\centering
-\begin{tikzpicture}
-\begin{axis}[width=0.9\columnwidth, height=5.2cm, xlabel={False acceptance rate (\%)},
-  ylabel={False rejection rate (\%)}, xmin=0, xmax=30, ymin=0, ymax=30, grid=major,
-  legend style={font=\scriptsize, at={(0.98,0.98)}, anchor=north east}, label style={font=\footnotesize},
-  tick label style={font=\scriptsize}]
-% ---------------- SAMPLE PLOT DATA: replace with (FAR, FRR) pairs from the evaluation ----------------
-\addplot[thick, dashed, mark=square*, mark size=1pt] coordinates {(1,29) (2,23) (4,17) (7,12) (9.2,9.2) (14,7) (20,5) (30,3)};
-\addlegendentry{Scaled Manhattan}
-% -----------------------------------------------------------------------------------------------------
-\addplot[gray, dotted, domain=0:30] {x};
-\end{axis}
-\end{tikzpicture}
-\caption{Error trade-off at $N=200$ keystrokes. The dotted line marks equal error, which
-the baseline meets at \EERbC\%. \smp{The curve shape is a sample: only the equal-error point
-is measured. Export the real (FAR, FRR) pairs before submission.}}
-\label{fig:roc}
-\end{figure}
+
 
 \subsection{Keyboard layout}
 All typing recorded here used the English layout, so this study says nothing about other
@@ -593,10 +561,8 @@ Whether accuracy survives that change is untested and would need measuring befor
 were relied on where staff switch layouts during the day.
 
 \subsection{Application categories}
-\smp{Not yet re-measured on the current data. An earlier run with five participants gave
-\EERCross\% when models were tested on categories absent from training, against
-\smp{20.8}\% overall at the time, suggesting category mixing was not the limiting factor.
-Re-run before submission.}
+The current snapshot has no held-out application evaluation. A cross-application
+test is needed to separate application effects from the typist's own rhythm.
 
 \subsection{Real takeovers}
 \label{sec:takeover}
@@ -605,10 +571,11 @@ and worked normally, producing \TkTotalKeys{} keystrokes in total. \NIntruders{}
 people acted as the intruder, against \NVictims{} accounts. These are the only measurements in
 the study where a person actually typed on somebody else's account.
 
-The smoothed risk crossed the alert threshold in all \NTakeoverDet{} sessions, on the first
-window each time: \DetA{} keystrokes at $N=50$ and \DetB{} at $N=100$, under a minute of
-typing. Beneath that uniform headline the two victims behave very differently, and the
-difference is the most useful thing these sessions produced.
+In the offline replay, all \NTakeoverDet{} sessions crossed the pooled threshold
+on the first scored window at $N=50$ and $N=100$. The threshold came from the
+ordinary test-set EER sweep. The replay initialized smoothed risk with the first
+impostor score. These choices can yield an optimistic delay estimate.
+Shuffled chunks do not establish a time to detection in seconds.
 
 \textbf{The first account.} Four sessions, three intruders. Every one of the
 \TkWinOne{} intruder windows scored above the owner's threshold.
@@ -708,10 +675,9 @@ account owner'' leaves an investigator with nothing to act on, and one that prop
 gives a lead. But a lead that is wrong one time in five, and wrong in a way that correlates
 with which account was attacked, must be treated as a lead and never as a finding.
 
-\smp{\NTakeover{} sessions against \NVictims{} accounts cannot establish a detection rate, a
-time-to-detection distribution, an attribution accuracy, or a false-alarm rate. The
-false-alarm figure below remains a placeholder.} At the same thresholds, genuine users
-received \FalseAlerts{} false alerts per working day on average.
+With \NTakeover{} sessions against \NVictims{} accounts, detection and
+attribution remain case observations. False alerts per working day have
+yet to be measured.
 
 \subsection{Comparison with published results}
 Table~\ref{tab:compare} places these figures beside published free-text results. The comparison is
@@ -729,13 +695,148 @@ System & Input & EER (\%) \\
 Ayotte et al.~\cite{ayotte2019fast} & keys, 50 keystrokes & 7.9 \\
 Ayotte et al.~\cite{ayotte2019fast} & keys, 500 keystrokes & 2.7 \\
 TypeNet~\cite{acien2022typenet} & key sequences & 2.2 \\
-This work & shuffled zones, 200 keystrokes & \EERbC \\
-This work & shuffled zones, 50 keystrokes & \EERbA \\
+Pilot & zones, 200 pairs & \EERbC \\
+Pilot & zones, 50 pairs & \EERbA \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 % -------------------------------------------------------------------------------------
+\section{Paired verification experiment}
+\label{sec:paired}
+\subsection{Data and comparison}
+We reanalysed the public CMU fixed-prompt dataset~\cite{killourhy2009,cmudata}.
+Each of 51 people completed 50 repetitions in each of eight sessions.
+We used ten hold times per repetition and nine within-prompt press intervals,
+excluding Return. Each block contains 5, 10 or 20 consecutive repetitions.
+We dropped the incomplete tail of each session. The resulting 50, 100 and
+200 holds yield 45, 90 and 180 digraph records. No record connects two
+repetitions. This protocol differs from the original CMU evaluation.
+
+Sessions 1--4 trained the profiles. Sessions 5--6 set a pooled threshold
+for each model and size by minimizing the absolute difference between FAR
+and FRR. Sessions 7--8 provided the final trials. Each person tested against
+their own profile and all 50 others. This produced 1,020, 510 and 204
+genuine trials respectively, and 50 times as many impostor comparisons.
+The same trials entered every arm. No model abstained. We report half
+total error rate $\mathrm{HTER}=(\mathrm{FAR}+\mathrm{FRR})/2$ at the fixed
+threshold. EER from sweeping the test scores is a separate descriptive measure.
+
+\subsection{Models and feature controls}
+The zone baseline applies the workplace feature extractor to the public
+prompt using physical QWERTY zones. The position models use ten median
+holds alone, those holds plus nine median press intervals (19 features),
+or those 19 plus nine median flight times and eight global summaries
+(36 features). These summaries cover the medians and interquartile ranges
+of hold, press interval and flight, overlap frequency and the share of
+press intervals longer than 500 ms. Dense profiles exclude constant
+features. Each position is tied to a single character and context, so
+position and character cannot be separated here.
+
+The 22-feature variant appends three contrasts to the 19-feature model.
+For adjacent letter pairs we subtract the opposite-side statistic from
+the same-side statistic for median press interval, median flight and
+overlap frequency. Keyboard side approximates the hand used. It does
+not measure finger choice. This prompt offers few distinct same-side
+pairs. The comparison is exploratory. Each of the five representations
+uses both scaled and log scoring. The eleventh model averages the scaled
+zone and 19-feature scores with equal weights before calibration.
+
+\begin{table}[t]
+\centering
+\caption{Held-out HTER (\%) on CMU by number of holds. Lower is better.
+All rows use the same trials at each size.}
+\label{tab:paired}
+\begin{tabular}{lrrr}
+\toprule
+Representation and scoring & 50 & 100 & 200 \\
+\midrule
+Zones, scaled & 17.23 & 16.53 & 13.25 \\
+Zones, log & 18.88 & 17.41 & 15.34 \\
+Hold 10, scaled & 16.10 & 16.51 & 17.70 \\
+Hold 10, log & 17.54 & 17.78 & 17.74 \\
+Position 19, scaled & 13.24 & 12.51 & 13.40 \\
+Position 19, log & 14.68 & 13.29 & 13.28 \\
+Extended 36, scaled & 16.42 & 15.70 & 16.01 \\
+Extended 36, log & 18.38 & 17.17 & 17.39 \\
+Side contrast 22, scaled & 13.65 & 12.73 & 12.77 \\
+Side contrast 22, log & 14.77 & 14.22 & 13.60 \\
+Equal-weight fusion & 13.95 & 13.20 & 12.36 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{How much does more detail buy?}
+Table~\ref{tab:paired} shows a window-dependent pattern. Subtracting
+zone HTER from position-19 HTER, both scaled, gives $-4.00$, $-4.02$
+and $+0.15$ percentage points using unrounded rates. Paired 95\% intervals
+were $[-5.56,-2.43]$, $[-6.30,-1.80]$ and $[-2.59,+3.25]$.
+We resampled participants 2,000 times with replacement, retaining their
+sessions and using the same multiplicities in both comparison roles.
+A person's own windows remained genuine. Intervals condition on the
+fitted models and thresholds and have no multiple-comparison adjustment.
+At 200 holds the lowest observed HTER belonged to fusion, but its difference
+from zones was $-0.89$ points with interval $[-2.88,+1.07]$.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=0.61cm,y=0.56cm,font=\footnotesize]
+\draw[gray!60,densely dashed] (0,0.42) -- (0,3.5);
+\draw[gray!70] (-7,0.42) -- (4,0.42);
+\foreach \x in {-6,-4,-2,0,2,4} {
+  \draw[gray!70] (\x,0.42) -- (\x,0.27);
+  \node[below] at (\x,0.27) {\x};
+}
+\foreach \y/\n/\a/\b/\c in {3/50/-5.56/-4/-2.43,2/100/-6.30/-4.02/-1.80,1/200/-2.59/0.15/3.25} {
+  \node[anchor=east] at (-7,\y) {\n};
+  \draw[teal!70!black,thick] (\a,\y) -- (\c,\y);
+  \draw[teal!70!black] (\a,\y-0.12) -- (\a,\y+0.12)
+                         (\c,\y-0.12) -- (\c,\y+0.12);
+  \fill[teal!70!black] (\b,\y) circle (2pt);
+}
+\node[above,anchor=south west] at (-7,3.55) {Lower error for position 19};
+\node[anchor=south east] at (4,3.55) {Lower for zones};
+\node at (-1.5,-0.85) {HTER difference in percentage points};
+\end{tikzpicture}
+\caption{Position 19 minus zones at 50, 100 and 200 holds. The paired
+95\% intervals show that both directions remain plausible at 200 holds.}
+\label{fig:paired}
+\end{figure}
+
+Several things change together in that comparison. The baseline omits the
+final unpaired hold and includes distributional features. To isolate hold
+granularity, a second comparison used the same eight zone-pair press
+interval medians in both arms. Only the grouping of the ten holds changed.
+The seven zone medians yielded HTERs of 14.64\%, 13.12\% and 12.99\%.
+The ten position medians yielded 13.86\%, 12.89\% and 13.43\%.
+All three paired intervals for the differences included zero. The
+four-point gains above therefore cannot be attributed to hold identity
+alone. Neither experiment tests the value of retaining unrestricted text.
+
+\subsection{Prospective controlled takeover protocol}
+A separate browser exercise presents the fixed phrase \emph{play music}.
+Five repetitions yield a block. The client submits timing summaries on
+completion. Ten owner blocks train the models and ten more calibrate
+each account's thresholds at the ninth ordered calibration score.
+Each genuine or impostor session then has four blocks. A score above its
+fixed threshold counts as a flag. Each test block produces eleven linked
+outcomes or explicit abstentions. The study service stores these outcomes
+without updating profiles. The laboratory prompt, calibration rule and
+population differ from CMU. There are no human results from this new
+protocol in Table~\ref{tab:paired}.
+
+For confirmation, fix a primary block size, comparator and smallest
+meaningful difference $\delta$ in percentage points before collecting
+new data. Choose $\delta$ from the acceptable burden of errors.
+For $\Delta=\mathrm{HTER}_{\rm zone}-\mathrm{HTER}_{\rm position}$,
+practical equivalence requires a valid paired 90\% interval entirely
+inside $(-\delta,\delta)$ at a 5\% two-one-sided test level~\cite{lakens2017}.
+A result compatible with zero alone cannot establish equivalence.
+Report false alerts and misses separately, the fraction of abstentions,
+the first flagged block and sessions with no flag. Reserve later days
+and unseen impostors for confirmation. Keep keyboard, participant and
+session assignments paired across models.
+
 \section{Cost Analysis}
 \label{sec:cost}
 
@@ -808,9 +909,9 @@ informed consent, a clear rule about who may see alerts, and a commitment that t
 used to measure productivity. The shuffled format limits what a breach of the server could reveal,
 but it does not remove the need for these rules.
 
-\textbf{Meaning of an alert.} An alert is a reason to check, not proof of wrongdoing. With
-\FalseAlerts{} false alerts per user per day, a branch of twenty staff would see several alerts a
-day that are innocent. Treating alerts as accusations would destroy trust in the system quickly.
+\textbf{Meaning of an alert.} A score can prompt a review. It does not
+identify the typist or establish wrongdoing. Repeated false alerts may
+also make the system impractical even when window error is low.
 
 \textbf{Deployment.} The pilot agent was not code-signed, and each participant had to allow it in
 their antivirus software. A production deployment needs signed software and the approval of the
@@ -819,49 +920,27 @@ bank's IT security function.
 % -------------------------------------------------------------------------------------
 \section{Conclusion}
 \label{sec:conclusion}
+The answer depends on the number of observations and on the comparison.
+The position-specific model reduced held-out error by about four percentage
+points at 50 and 100 holds on a repeated public prompt. At 200 holds the
+difference was small and uncertain. With pair timing held fixed, finer
+hold categories alone offered no consistent advantage. A coarse representation
+can approach the performance of a more detailed model under some conditions.
+The evidence does not establish practical equivalence or justify generalizing
+to unrestricted workplace text.
 
-Shared credentials leave banks unable to say who performed an action, and the hardware that would
-settle the question is costly to place at every desk. We built a software-only agent that compares
-the typing rhythm at a workstation with that of the account owner, records no typed content, and
-responds with graded alerts instead of lockouts. In a pilot with \NPart{} participants typing
-freely at work for \NDays{} days, a published baseline detector separated them with an equal error
-rate of \EERbC\% on 200 keystrokes and \EERbA\% on 50, at an estimated \CostRatio\% of the
-five-year cost of fingerprint readers. Shuffling the records to make the recording unreadable cost
-nothing in these features, while leaving them ordered would have exposed
-\LeakRecOrdered{} of \LeakTotal{} test words to a dictionary attack.
-
-In \NTakeover{} sessions \NIntruders{} different colleagues genuinely typed on a
-participant's unlocked laptop. All \NTakeoverDet{} were detected, each on the first window
-after \DetB{} keystrokes. The four sessions against the first account separated completely,
-with no overlap between the owner's own scores and the intruders', even inside the
-application the owner uses most; the one session against a second account did not, flagging
-\TkdPct\% of intruder windows against \OwnTwoPct\% of the owner's own. Attribution followed
-the same split: the right intruder was named in \AttribCorrect{} of \AttribOf{} sessions,
-and the failure was the session against the second account. Detection appears to hold across
-accounts; the clean separation and the attribution do not, and on this evidence they are
-properties of a strong individual model rather than of the method.
-
-The study's own measurements set the limits on what may be concluded from it.
-With \NEval{} evaluated participants the confidence interval at $N=200$ spans \CIbC\%, wide
-enough to contain both a usable system and an unconvincing one, and an estimate taken five days
-earlier on half the data fell outside the interval reported here. The pilot establishes that the
-approach runs unmodified alongside real work and produces a usable signal; it does not yet
-establish how good that signal is.
-
-Future work is therefore, in order: more participants, since impostor evidence grows as
-$n(n-1)$; takeover sessions against many more victims, since the \NTakeover{} sessions here
-covered \NVictims{} accounts and already disagree with each other about whether clean
-separation and attribution are available at all;
-the false-alarm rate per working day, which decides whether anyone would tolerate the system;
-a learned per-user model to improve on the baseline; and a study with tellers on branch
-workstations over several
-months, where typing is shorter, more numeric, and less like the office work measured here.
+The workplace pilot tested only the zone representation. Its takeover
+sessions involved just \NVictims{} accounts. Differences between those
+accounts motivate a larger, paired test of detection delay and false alerts.
+Until that study is complete, the models remain research instruments.
 
 \section*{Acknowledgment}
 The authors thank the participants for volunteering their time and their typing.
 
 \section*{Data and Code Availability}
-The agent and server source code are available from the authors on request. The timing data cannot
+The paired public analysis is reproducible using the study scripts
+\texttt{research/paired.py} and \texttt{research/cmu\_study.py}
+with the original CMU CSV~\cite{cmudata}. The timing data cannot
 be shared at present, because participants consented to its use for this study only.
 
 \bibliographystyle{IEEEtran}

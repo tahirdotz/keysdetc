@@ -34,7 +34,7 @@ if (-not $SkipTests) {
 Copy-Item src\keysdetc\agent\agent.example.yaml dist\KeySDetc\agent.example.yaml
 Copy-Item src\keysdetc\agent\categories.yaml   dist\KeySDetc\categories.yaml
 Copy-Item packaging\install.ps1, packaging\uninstall.ps1, packaging\install.cmd, packaging\uninstall.cmd dist\KeySDetc\
-# ready-made settings for the office pilot server (server address, enrollment code, its certificate)
+# ready-made settings for the office pilot server (server address and its certificate)
 if (Test-Path deploy\hr-server\for-laptops\agent.yaml) {
     Copy-Item deploy\hr-server\for-laptops\agent.yaml, deploy\hr-server\for-laptops\cert.pem dist\KeySDetc\
     Write-Host "Included agent.yaml + cert.pem for the company server."

@@ -16,6 +16,7 @@
 #   ./keysdetc.sh status        is everything up? (also run this after a server reboot)
 #   ./keysdetc.sh logs          last 50 lines of the server log
 #   ./keysdetc.sh users         the daily check: every person's key counts and last upload
+#   ./keysdetc.sh invite P2     one-time code that lets P2 connect one laptop (valid 7 days)
 #   ./keysdetc.sh analyze [N]   how well can the typing tell people apart? (read-only; N=50/100/200)
 #   ./keysdetc.sh delete P1     delete everything about one person (P1) from the server
 #   ./keysdetc.sh backup        save the database to backups/ (private file)
@@ -125,6 +126,23 @@ for u in users:
 PY
 )"
     ;;
+invite)
+    id="${2:?usage: ./keysdetc.sh invite P2}"
+    [[ "$id" =~ ^[A-Za-z0-9._-]{1,64}$ ]] || { echo "use only letters, digits, dots, dashes and underscores"; exit 1; }
+    curl -fsS --cacert certs/cert.pem -H "X-API-Key: $KEYSDETC_ADMIN_KEY" -H "Content-Type: application/json" \
+        -d "{\"employee_id\": \"$id\"}" "https://127.0.0.1:${PORT}/v1/enrollment-codes" \
+        | venv/bin/python -c "$(cat <<'PY'
+import json, sys
+c = json.load(sys.stdin)
+print(f"One-time code for {c['employee_id']}. It connects one laptop and expires on {c['expires_at'][:10]}.")
+print("Put this line in agent.yaml on that laptop, before install.cmd:")
+print()
+print(f"enrollment_code: \"{c['enrollment_code']}\"")
+print()
+print(f"In the consent window, the employee ID must be exactly: {c['employee_id']}")
+PY
+)"
+    ;;
 analyze)
     n="${2:-200}"
     export KEYSDETC_DATABASE_URL
@@ -190,10 +208,10 @@ remove)
     echo "removed. To delete the program too:  rm -rf $HERE"
     ;;
 help|-h|--help)
-    sed -n '2,28p' "$0"
+    sed -n '2,29p' "$0"
     ;;
 *)
     echo "unknown command: ${1}"; echo
-    sed -n '2,28p' "$0"; exit 1
+    sed -n '2,29p' "$0"; exit 1
     ;;
 esac

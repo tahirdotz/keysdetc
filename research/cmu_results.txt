@@ -1,0 +1,54 @@
+Hold medians only
+CMU fixed prompt | 51 typists | enrol 1-4 | calibrate 5-6 | test 7-8
+Holds Group     Score      Genuine   Other    Test EER    FAR     FRR    HTER
+   50 zones     scaled        1020   51000     17.84%  14.80%  21.08%  17.94%
+   50 zones     log           1020   51000     19.73%  15.73%  24.80%  20.27%
+   50 positions scaled        1020   51000     16.06%  12.21%  20.00%  16.10%
+   50 positions log           1020   51000     17.35%  12.92%  22.16%  17.54%
+  HTER positions/scaled minus zones/scaled: -1.84 pp (paired 95% interval -3.28 to -0.31)
+  HTER zones/log minus zones/scaled: +2.33 pp (paired 95% interval +1.51 to +3.20)
+  HTER positions/log minus positions/scaled: +1.44 pp (paired 95% interval +0.53 to +2.34)
+  HTER positions/log minus zones/log: -2.73 pp (paired 95% interval -4.52 to -1.11)
+  100 zones     scaled         510   25500     17.65%  13.65%  21.57%  17.61%
+  100 zones     log            510   25500     19.23%  15.44%  23.33%  19.39%
+  100 positions scaled         510   25500     15.88%  11.44%  21.57%  16.51%
+  100 positions log            510   25500     16.86%  12.82%  22.75%  17.78%
+  HTER positions/scaled minus zones/scaled: -1.11 pp (paired 95% interval -3.12 to +0.90)
+  HTER zones/log minus zones/scaled: +1.78 pp (paired 95% interval +0.72 to +2.87)
+  HTER positions/log minus positions/scaled: +1.28 pp (paired 95% interval +0.16 to +2.36)
+  HTER positions/log minus zones/log: -1.61 pp (paired 95% interval -3.33 to -0.03)
+  200 zones     scaled         204   10200     17.68%  15.36%  21.08%  18.22%
+  200 zones     log            204   10200     19.49%  17.24%  23.04%  20.14%
+  200 positions scaled         204   10200     17.08%  13.82%  21.57%  17.70%
+  200 positions log            204   10200     17.60%  14.88%  20.59%  17.74%
+  HTER positions/scaled minus zones/scaled: -0.52 pp (paired 95% interval -2.89 to +2.07)
+  HTER zones/log minus zones/scaled: +1.92 pp (paired 95% interval +0.86 to +3.34)
+  HTER positions/log minus positions/scaled: +0.04 pp (paired 95% interval -2.38 to +2.13)
+  HTER positions/log minus zones/log: -2.40 pp (paired 95% interval -4.13 to -0.86)
+Hold medians + zone-pair DD medians (exploratory)
+CMU fixed prompt | 51 typists | enrol 1-4 | calibrate 5-6 | test 7-8
+Holds Group     Score      Genuine   Other    Test EER    FAR     FRR    HTER
+   50 zones     scaled        1020   51000     12.92%   8.20%  21.08%  14.64%
+   50 zones     log           1020   51000     14.61%   9.98%  23.82%  16.90%
+   50 positions scaled        1020   51000     12.25%   7.52%  20.20%  13.86%
+   50 positions log           1020   51000     13.64%   8.64%  22.94%  15.79%
+  HTER positions/scaled minus zones/scaled: -0.78 pp (paired 95% interval -1.99 to +0.47)
+  HTER zones/log minus zones/scaled: +2.26 pp (paired 95% interval +1.19 to +3.37)
+  HTER positions/log minus positions/scaled: +1.93 pp (paired 95% interval +1.05 to +2.76)
+  HTER positions/log minus zones/log: -1.11 pp (paired 95% interval -2.14 to -0.11)
+  100 zones     scaled         510   25500     12.16%   7.41%  18.82%  13.12%
+  100 zones     log            510   25500     13.92%   9.35%  21.57%  15.46%
+  100 positions scaled         510   25500     10.98%   6.18%  19.61%  12.89%
+  100 positions log            510   25500     12.16%   7.89%  21.18%  14.54%
+  HTER positions/scaled minus zones/scaled: -0.23 pp (paired 95% interval -1.86 to +1.36)
+  HTER zones/log minus zones/scaled: +2.34 pp (paired 95% interval +1.44 to +3.24)
+  HTER positions/log minus positions/scaled: +1.64 pp (paired 95% interval +0.46 to +2.84)
+  HTER positions/log minus zones/log: -0.92 pp (paired 95% interval -2.46 to +0.63)
+  200 zones     scaled         204   10200     12.25%   6.86%  19.12%  12.99%
+  200 zones     log            204   10200     13.76%   9.73%  21.08%  15.40%
+  200 positions scaled         204   10200     12.22%   6.76%  20.10%  13.43%
+  200 positions log            204   10200     12.75%   7.50%  19.61%  13.55%
+  HTER positions/scaled minus zones/scaled: +0.44 pp (paired 95% interval -1.49 to +2.46)
+  HTER zones/log minus zones/scaled: +2.41 pp (paired 95% interval +1.07 to +4.03)
+  HTER positions/log minus positions/scaled: +0.12 pp (paired 95% interval -1.69 to +1.92)
+  HTER positions/log minus zones/log: -1.85 pp (paired 95% interval -3.63 to -0.06)

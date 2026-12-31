@@ -82,6 +82,26 @@ class ManhattanModel:
                    d.get("feature_version", FEATURE_VERSION), d.get("n_train", 0))
 
 
+class LogManhattanModel(ManhattanModel):
+    """V2 trains its own profile with the same evidence rules as V1.
+
+    Dampen each scaled deviation before averaging, so a single unusual
+    measurement has less influence. This is an experiment, not a calibrated
+    probability. Applying the log AFTER averaging would leave EER unchanged.
+    """
+
+    def score(self, vector: Sequence[float]) -> float | None:
+        total = 0.0
+        count = conditional = 0
+        for i, usable in enumerate(self.usable):
+            if usable and not math.isnan(vector[i]):
+                distance = abs(vector[i] - self.mean[i]) / self.mad[i]
+                total += math.log1p(distance)
+                count += 1
+                conditional += i < N_CONDITIONAL
+        return total / count if conditional >= MIN_SCORED_CONDITIONAL else None
+
+
 def equal_error_rate(genuine: Sequence[float], impostor: Sequence[float]) -> tuple[float, float]:
     """(EER, threshold) for scores where LOW means genuine.
 

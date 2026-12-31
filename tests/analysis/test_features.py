@@ -113,7 +113,7 @@ def test_features_md_describes_the_real_vector():
 
     from keysdetc.common.features import FEATURE_VERSION, N_CONDITIONAL
 
-    doc = (Path(__file__).parents[2] / "docs" / "FEATURES.md").read_text()
+    doc = (Path(__file__).parents[2] / "docs" / "FEATURES.md").read_text(encoding="utf-8")
     assert f"version `{FEATURE_VERSION}`" in doc
     assert f"{N_FEATURES} features" in doc
     assert f"0–{N_CONDITIONAL - 1}" in doc, "the conditional range in the doc is stale"

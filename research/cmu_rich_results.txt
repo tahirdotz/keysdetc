@@ -1,0 +1,27 @@
+Fixed positions: holds + exact pair DD versus all 36 features (exploratory)
+CMU fixed prompt | 51 typists | enrol 1-4 | calibrate 5-6 | test 7-8
+Holds Group     Score      Genuine   Other    Test EER    FAR     FRR    HTER
+   50 compact   scaled        1020   51000     11.48%   7.06%  19.41%  13.24%
+   50 compact   log           1020   51000     13.02%   8.00%  21.37%  14.68%
+   50 rich      scaled        1020   51000     13.45%   7.25%  25.59%  16.42%
+   50 rich      log           1020   51000     15.58%   9.01%  27.75%  18.38%
+  HTER rich/scaled minus compact/scaled: +3.18 pp (paired 95% interval +0.94 to +5.30)
+  HTER compact/log minus compact/scaled: +1.45 pp (paired 95% interval +0.66 to +2.26)
+  HTER rich/log minus rich/scaled: +1.96 pp (paired 95% interval +0.99 to +2.94)
+  HTER rich/log minus compact/log: +3.69 pp (paired 95% interval +1.49 to +5.88)
+  100 compact   scaled         510   25500     10.58%   5.40%  19.61%  12.51%
+  100 compact   log            510   25500     11.96%   7.36%  19.22%  13.29%
+  100 rich      scaled         510   25500     12.55%   6.29%  25.10%  15.70%
+  100 rich      log            510   25500     14.71%   8.07%  26.27%  17.17%
+  HTER rich/scaled minus compact/scaled: +3.19 pp (paired 95% interval +0.51 to +5.94)
+  HTER compact/log minus compact/scaled: +0.78 pp (paired 95% interval -0.31 to +1.84)
+  HTER rich/log minus rich/scaled: +1.48 pp (paired 95% interval +0.39 to +2.63)
+  HTER rich/log minus compact/log: +3.89 pp (paired 95% interval +1.54 to +6.26)
+  200 compact   scaled         204   10200     11.65%   5.73%  21.08%  13.40%
+  200 compact   log            204   10200     13.14%   6.96%  19.61%  13.28%
+  200 rich      scaled         204   10200     12.13%   6.54%  25.49%  16.01%
+  200 rich      log            204   10200     14.70%   7.81%  26.96%  17.39%
+  HTER rich/scaled minus compact/scaled: +2.61 pp (paired 95% interval -0.12 to +5.47)
+  HTER compact/log minus compact/scaled: -0.12 pp (paired 95% interval -1.94 to +1.75)
+  HTER rich/log minus rich/scaled: +1.37 pp (paired 95% interval +0.13 to +2.83)
+  HTER rich/log minus compact/log: +4.10 pp (paired 95% interval +1.30 to +7.05)

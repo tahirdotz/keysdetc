@@ -39,6 +39,9 @@ class User(Base):
     display_name: Mapped[str] = mapped_column(String(128), default="")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow)
+    # the one open enrollment code, if any: sha256 hex, cleared when a laptop uses it
+    enroll_code_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    enroll_code_expires_at: Mapped[Optional[datetime]] = mapped_column(TS, nullable=True)
 
 
 class Device(Base):
