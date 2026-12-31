@@ -5,6 +5,11 @@ that, later, the bank's software could notice when somebody else is typing in
 your session. Taking part is your choice and you can stop at any time.
 
 WHAT IS RECORDED
+- Which PHYSICAL key was pressed, as a small number (for example "key 23"),
+   never the character. Both the zone records and these key records are
+   produced from the same typing, for a side-by-side comparison.
+ - The key records are shuffled exactly like the zone records, so the order in
+   which you typed them is not kept either.
  - How long each key is held down and the time between two key presses.
  - A coarse keyboard ZONE for each key (for example "left hand, top row",
    "space", "a digit"). Never the key itself.

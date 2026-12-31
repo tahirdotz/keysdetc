@@ -1,0 +1,15 @@
+[Unit]
+Description=KeySDetc voluntary fixed-prompt study
+
+[Service]
+WorkingDirectory=%h/keysdetc-study
+Environment=PYTHONNOUSERSITE=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=%h/keysdetc/venv/bin/python -m keysdetc.study serve --host 172.17.231.72 --port 8765 --cert %h/keysdetc/certs/cert.pem --key %h/keysdetc/certs/key.pem
+UMask=0077
+Restart=on-failure
+RestartSec=8
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

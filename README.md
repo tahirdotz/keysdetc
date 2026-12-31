@@ -129,6 +129,15 @@ node --test tests/typing-exercises.test.cjs
 
 ## Compare V1 and V2 without a Windows update
 
+The [paired volunteer study](deploy/study/README.md) is a separate HTTPS service.
+It runs 11 comparisons per completed test block and exports trial and group CSV
+reports. See the [public benchmark](research/paired_results.txt) and the
+[updated manuscript](paper/main.pdf). Type only the displayed exercise. The
+existing tray process does not participate in this protocol.
+
+For the separate fixed-prompt study comparing individual positions and zones,
+see the [C# and Python experiment, results and manuscript review](research/README.md).
+
 The optional analysis command reads the existing shuffled zone timings. It does
 not collect individual keys or change the Windows app. Use an authorized study
 database with read-only access. With `KEYSDETC_DATABASE_URL` set, run once with

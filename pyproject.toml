@@ -38,6 +38,7 @@ keysdetc-analyze = "keysdetc.analysis.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
+"keysdetc.study" = ["exercise.js", "exercise.html"]
 "keysdetc.agent" = ["categories.yaml", "agent.example.yaml", "consent_text.txt"]
 "keysdetc.server" = ["migrations/*.py", "migrations/*.mako", "migrations/versions/*.py"]
 

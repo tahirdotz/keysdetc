@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Typing study · KeySDetc</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f4;color:#152f3d;font:17px/1.5 system-ui,sans-serif}
+main{width:min(760px,94%);margin:6vh auto}header,footer,.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+header{margin:16px 0;font-weight:700}header b{color:#086657}small,#phase{font-size:14px;color:#46606a}
+section{background:white;border:1px solid #d6dfdd;padding:clamp(16px,4vw,36px);border-radius:18px}
+h1{font-size:clamp(23px,4vw,34px);line-height:1.2;margin:0}p{color:#425864}
+#pad{text-align:center;background:#f0f5f5;border-radius:12px;padding:28px 0;outline:none}
+#pad:focus{box-shadow:inset 0 0 0 3px #16796a}#phrase{font:600 clamp(26px,6vw,44px) monospace;letter-spacing:.06em}
+#phrase span{white-space:pre;border-radius:5px}#phrase .hit{color:#05816b}#phrase .target{background:#f9d77d;color:#142d40}
+#hint{min-height:24px;display:block;margin-top:12px}button{font:inherit;font-weight:600;cursor:pointer;padding:12px 18px;border:0;border-radius:8px;background:#006756;color:white}
+#stop{background:#e4eeee;color:#123b37}button:disabled{opacity:.5;cursor:default}
+progress{width:100%;height:8px;accent-color:#007562}footer{margin:16px 0}#state{min-height:28px;font-weight:600}
+</style>
+<main><header><div>KeySDetc <b> / Typing study</b></div><span id="phase">Checking invitation</span></header>
+<section>
+<h1>Type the phrase five times</h1>
+<p>Use an English QWERTY keyboard. Follow the highlight. The ␣ symbol means space. A mistake restarts the current repetition.</p>
+<div id="pad" tabindex="-1" aria-label="Fixed phrase typing exercise">
+<div id="phrase">play␣music</div><small id="hint">Only this box measures timing during a block.</small></div>
+<p id="state" role="status">Waiting for your study link.</p>
+<progress id="progress" value="0" max="10"></progress>
+<p>Starting a block consents to sending its timing summaries automatically after five repetitions. The study stores reference summaries and test scores. No entered text is sent. You can stop at any time.</p>
+<div class="row"><button id="start" disabled>Start block</button><button id="stop" disabled>Stop and clear</button></div>
+</section>
+<footer><small>Leave this box or press Esc to discard an unfinished block.</small><small>Completed blocks stay on the study server. Contact the researcher to withdraw.</small></footer>
+</main><script src="exercise.js"></script></html>
