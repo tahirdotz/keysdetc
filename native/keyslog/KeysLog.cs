@@ -278,8 +278,9 @@ internal static class KeysLog
             _buf.Append(s);
             if (_buf.Length >= FlushChars && !_quit) Drain(false);
         }
+    }
 
-        private static void OnStudyDown(int vk, long now, bool injected)
+    private static void OnStudyDown(int vk, long now, bool injected)
         {
             if (!_studyArmed || injected || _studyDown.ContainsKey(vk)) return;
             if (_studyPos == 0) _studyStart = now;
@@ -290,7 +291,7 @@ internal static class KeysLog
                 _studyHold = null;
                 _studyDownTimes = null;
                 return;
-            }
+    }
             _studyDown[vk] = now;
             if (_studyHold == null)
             {
@@ -360,7 +361,6 @@ internal static class KeysLog
                 else if (p[0] == "up") OnStudyUp(vk, tick, false);
             }
         }
-    }
 
     // ----------------------------------------------------------- writer
     private static void Flusher()
