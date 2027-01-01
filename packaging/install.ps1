@@ -13,11 +13,10 @@ Copy-Item -Path (Join-Path $src "*") -Destination $dest -Recurse -Force
 if (-not (Test-Path (Join-Path $dest "agent.yaml")) -and (Test-Path (Join-Path $src "agent.yaml"))) {
     Copy-Item (Join-Path $src "agent.yaml") $dest
 }
-# start at logon for this user only
+# One background exe starts the Python agent child for V1/V2 and owns the
+# C# hook/tray for V3. The child has no tray in supervisor mode.
 Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "KeySDetc" `
-    -Value ('"{0}"' -f (Join-Path $dest "keysdetc-agent.exe"))
-Start-Process (Join-Path $dest "keysdetc-agent.exe")
-Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "KeySDetcKeys" `
-    -Value ('"{0}"' -f (Join-Path $dest "keysdetc-keys.exe"))
-Start-Process (Join-Path $dest "keysdetc-keys.exe") -WindowStyle Hidden
+    -Value ('"{0}" --supervisor' -f (Join-Path $dest "keysdetc-keys.exe"))
+Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "KeySDetcKeys" -ErrorAction SilentlyContinue
+Start-Process (Join-Path $dest "keysdetc-keys.exe") -ArgumentList "--supervisor" -WindowStyle Hidden
 Write-Host "Installed to $dest. The consent window opens now; nothing is recorded until you agree."

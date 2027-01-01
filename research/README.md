@@ -2,7 +2,7 @@
 
 ## Follow-up with all models on matched trials
 
-The [11-model benchmark](paired_results.txt) uses the actual 125-feature zone extractor. The original smaller feature comparisons below answer a different question. With the project installed and the CMU data downloaded, run `python research/paired.py build/cmu/cmu.csv`. Compare the saved output with [the complete report](paired_results.txt). The original C# programs remain offline. The [new controlled study service](../deploy/study/README.md) performs the same calculations in the browser and Python. To check browser parity, install Playwright in the development environment and run `python research/check_browser.py` with Chrome available.
+The [11-model benchmark](paired_results.txt) uses the actual 125-feature zone extractor. The original smaller feature comparisons below answer a different question. With the project installed and the CMU data downloaded, run `python research/paired.py build/cmu/cmu.csv`. Compare the saved output with [the complete report](paired_results.txt). The original C# programs remain offline. The [controlled study service](../deploy/study/README.md) performs the same calculations. The current V3 collection path uses the C# keylogger exe and Python `study-submit`; the browser exercise is legacy.
 
 | Holds | Current scaled zone HTER | Scaled position 19 HTER | Scaled side contrast 22 HTER | Fusion HTER |
 |---:|---:|---:|---:|---:|

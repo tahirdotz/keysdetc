@@ -55,7 +55,8 @@ powershell -ExecutionPolicy Bypass -File scripts\test-windows.ps1
 ```
 
 This runs every test, a Windows-layer smoke test, a V1/V2 end-to-end run on synthetic typists and
-the V3 checks, without reading your keyboard. See [docs/WINDOWS_TESTING.md](docs/WINDOWS_TESTING.md)
+the V3 checks, without reading your keyboard. V3 collection uses the C# keylogger
+exe, not the browser exercise. See [docs/WINDOWS_TESTING.md](docs/WINDOWS_TESTING.md)
 for setup, results and manual steps. [docs/METHODS_AND_RESEARCH.md](docs/METHODS_AND_RESEARCH.md)
 explains every technique in plain language, with related papers, improvements, novelty, and
 policy and security findings.

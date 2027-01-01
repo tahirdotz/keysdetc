@@ -1,10 +1,9 @@
 # Test V1, V2 and V3 on one Windows machine. Run from the project folder:
 #   powershell -ExecutionPolicy Bypass -File scripts\test-windows.ps1
 #   ... -Cmu          also run the V3 public benchmark (needs build\cmu\cmu.csv, see docs\WINDOWS_TESTING.md)
-#   ... -SkipBrowser  skip the headless Chrome parity check
 # Nothing here reads your keyboard, installs the agent or contacts a server outside this PC.
 # Logs go to build\windows-test\<time>\. Exit code 0 means every step passed.
-param([switch]$Cmu, [switch]$SkipBrowser)
+param([switch]$Cmu)
 
 $ErrorActionPreference = "Continue"
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -82,12 +81,25 @@ if (Test-Path $csc) {
         if ($LASTEXITCODE -eq 0) { & .\build\PromptLabTests.exe }
     }
 } else { Write-Host ".NET Framework C# compiler not found: skipping PromptLab." -ForegroundColor Yellow }
-$chrome = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
-            "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
-            "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe") | Where-Object { Test-Path $_ }
-if (-not $SkipBrowser -and $chrome) {
-    Invoke-Step "V3 study page in headless Chrome (feature parity, 11 models)" { & $py research\check_browser.py }
-} elseif (-not $SkipBrowser) { Write-Host "Google Chrome not found: skipping the browser parity check." -ForegroundColor Yellow }
+Invoke-Step "V3 keylogger feed / Python summarize" {
+    New-Item -ItemType Directory -Force -Path build\keyslog | Out-Null
+    & $csc /nologo /target:exe /optimize+ /platform:anycpu /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:build\keyslog\keysdetc-keys.exe native\keyslog\KeysLog.cs
+    if ($LASTEXITCODE -ne 0) { throw "keylogger compile failed" }
+    $feed = Join-Path $out "study-feed.txt"
+    $ticks = 0
+    $targets = @(0x50,0x4C,0x41,0x59,0x20,0x4D,0x55,0x53,0x49,0x43)
+    $lines = [System.Collections.Generic.List[string]]::new()
+    for ($row=0; $row -lt 5; $row++) {
+        foreach ($vk in $targets) {
+            $ticks += 100000; $lines.Add("down $vk $ticks")
+            $ticks += 50000; $lines.Add("up $vk $ticks")
+        }
+    }
+    Set-Content -Path $feed -Value $lines -Encoding ascii
+    & .\build\keyslog\keysdetc-keys.exe --feed $feed
+    if ($LASTEXITCODE -ne 0) { throw "keylogger feed failed" }
+    & $py -c "from pathlib import Path; from keysdetc.agent.study import read_block; p=max(Path.home().joinpath('AppData','Local','KeySDetc').glob('study-block-*.json'), key=lambda x:x.stat().st_mtime); q=read_block(p); print(len(q['zones']),len(q['positions']))"
+}
 
 if ($Cmu) {
     if (Test-Path build\cmu\cmu.csv) {

@@ -117,11 +117,33 @@ def cmd_run(cfg: AgentConfig, args) -> int:
             f"last upload error: {uploader.last_error}" if uploader.last_error else "server: ok")
         return format_status(store, core.privatizer.pending_keys()) + "\n" + up
 
-    tray.Tray(
-        is_paused=lambda: not core.recording, set_paused=set_paused, status_text=status,
-        delete_data=lambda: _delete_everything(core, store, uploader),
-        about_text=consent.TEXT.read_text(encoding="utf-8"),
-    ).run()                                               # blocks until Exit
+    def pause_event_loop() -> None:
+        import ctypes
+        k = ctypes.windll.kernel32
+        k.CreateEventW.restype = ctypes.c_void_p
+        k.OpenEventW.restype = ctypes.c_void_p
+        k.WaitForSingleObject.restype = ctypes.c_uint
+        k.CloseHandle.restype = ctypes.c_int
+        name = "Local\\KeySDetcAgentPause"
+        handle = k.CreateEventW(None, False, False, name)
+        if not handle:
+            handle = k.OpenEventW(0x00100000 | 0x001, False, name)
+        if handle:
+            while k.WaitForSingleObject(handle, 0xFFFFFFFF) == 0:
+                set_paused(not core.recording)
+            k.CloseHandle(handle)
+
+    threading.Thread(target=pause_event_loop, name="keysdetc-pause-event", daemon=True).start()
+
+    if args.supervisor_child:
+        while not stop.wait(1):
+            pass
+    else:
+        tray.Tray(
+            is_paused=lambda: not core.recording, set_paused=set_paused, status_text=status,
+            delete_data=lambda: _delete_everything(core, store, uploader),
+            about_text=consent.TEXT.read_text(encoding="utf-8"),
+        ).run()                                           # blocks until Exit
 
     stop.set()
     hook.stop()
@@ -235,11 +257,32 @@ def cmd_zone_leak(cfg: AgentConfig, args) -> int:
     return 0
 
 
+def cmd_study_submit(cfg: AgentConfig, args) -> int:
+    from .study import read_block, submit
+
+    token = args.token
+    if args.token_file:
+        token = args.token_file.read_text(encoding="utf-8").strip()
+    if not token:
+        print("A study token is required.")
+        return 2
+    try:
+        payload = read_block(args.block)
+        state = submit(args.url, token, payload, args.ca_bundle)
+        print("Submitted block %d / %d (%s)." % (
+            state["completed"], state["limit"], state["phase"]))
+        return 0
+    except Exception as e:
+        print("study-submit failed: %s" % e)
+        return 2
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="keysdetc-agent", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--config", type=Path, help="path to agent.yaml")
     p.add_argument("--data-dir", help="override data directory")
+    p.add_argument("--supervisor-child", action="store_true", help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("run")
     sub.add_parser("diagnose")
@@ -252,6 +295,13 @@ def main(argv=None) -> int:
     s.add_argument("--seed", type=int, default=1)
     z = sub.add_parser("zone-leak")
     z.add_argument("wordlist")
+    ss = sub.add_parser("study-submit")
+    ss.add_argument("--block", type=Path, required=True)
+    ss.add_argument("--url", required=True)
+    token = ss.add_mutually_exclusive_group(required=True)
+    token.add_argument("--token")
+    token.add_argument("--token-file", type=Path)
+    ss.add_argument("--ca-bundle", default=True)
     args = p.parse_args(argv)
 
     cfg = AgentConfig.load(args.config)
@@ -260,6 +310,7 @@ def main(argv=None) -> int:
     return {
         None: cmd_run, "run": cmd_run, "diagnose": cmd_diagnose, "status": cmd_status, "dump": cmd_dump,
         "delete-data": cmd_delete, "simulate": cmd_simulate, "zone-leak": cmd_zone_leak,
+        "study-submit": cmd_study_submit,
     }[args.cmd](cfg, args)
 
 
