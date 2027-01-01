@@ -11,7 +11,7 @@ from pathlib import Path
 import uvicorn
 from playwright.sync_api import sync_playwright
 
-from paired import LAB, vector
+from keysdetc.agent.study import summarize
 from keysdetc.study.service import create_app, issue, submit, transaction
 
 
@@ -27,11 +27,14 @@ def check(path, url):
             token = issue(path, "P001", phase)
             for step in range(1, 5 if phase == "genuine" else 11):
                 rows = [[rng.randint(40, 600)/1000 for _ in range(19)] for _ in range(5)]
-                expected, durations = vector(rows, LAB)
+                expected = summarize(rows)
                 payload = page.evaluate("rows => summarize(rows)", rows)
-                for x, y in zip(payload["zones"], expected, strict=True):
-                    assert math.isnan(y) if x is None else math.isclose(x, y, abs_tol=1e-9)
-                for x, y in zip(payload["positions"], durations, strict=True):
+                for x, y in zip(payload["zones"], expected["zones"], strict=True):
+                    if x is None:
+                        assert y is None
+                    else:
+                        assert math.isclose(x, y, abs_tol=1e-9)
+                for x, y in zip(payload["positions"], expected["positions"], strict=True):
                     assert math.isclose(x, y, abs_tol=1e-9)
                 submit(path, token, step, payload)
         token = issue(path, "P001", "impostor")
