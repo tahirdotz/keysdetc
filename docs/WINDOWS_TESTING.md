@@ -39,7 +39,7 @@ below and prints a PASS/FAIL table. Logs go to `build\windows-test\<time>\`.
 | `scripts\e2e_v1_v2.py` | V1, V2 | Six synthetic typists over five days: real agent pipeline → live local server (SQLite) → `takeover`, `summary`, `baseline`, `compare`, then "Delete my data" |
 | `research\test_cmu_study.py` | V3 | C# scorer matches an independent Python implementation |
 | PromptLab build and tests | V3 | The C# exercise compiles and passes its logic tests |
-| `research\check_browser.py` | V3 | Headless Chrome: browser feature math equals Python, a block is discarded on blur, and all 11 models score a real typed block |
+| `keysdetc-keys.exe --feed` + Python `read_block` | V3 | C# feed block JSON converts to Python zones/positions without a browser |
 | `-Cmu` switch | V3 | The public benchmark, once `build\cmu\cmu.csv` exists (section 5) |
 
 ## 3. Results on this PC (1 January 2027)
@@ -53,7 +53,7 @@ Windows 10 Pro 19045, Python 3.11.17, Node 24, Chrome, branch `claude/project-se
 | Windows layer smoke test | 11/11. First run of the agent's Windows code on Windows. Hook callback averages 12 µs with a 26 µs maximum; Windows drops a hook at about 300 ms. |
 | PyInstaller build (`packaging\build.ps1`) | `dist\KeySDetc\keysdetc-agent.exe` and `keysdetc-agentc.exe` built, and `simulate`/`dump` work from the frozen exe |
 | V1/V2 end to end | below |
-| V3 parity tests, PromptLab, headless Chrome | all passed |
+| V3 parity tests, PromptLab, keylogger feed | all passed |
 | V3 CMU benchmark | Reproduced exactly. The dataset matched the expected SHA-256. All three outputs (`cmu_study.py`, `--rich`, `paired.py`) are identical to `research\cmu_results.txt`, `cmu_rich_results.txt` and `paired_results.txt`. 8-20 s each. |
 
 End-to-end run on synthetic typists (`scripts\e2e_v1_v2.py`, seed 7). **These are not research
