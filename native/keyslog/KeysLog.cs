@@ -85,6 +85,8 @@ internal static class KeysLog
     private static readonly string[] Special = new string[256];
     private static readonly EventWaitHandle Stop =
         new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\KeySDetcKeysStop");
+    private static readonly EventWaitHandle AgentPause =
+        new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\KeySDetcAgentPause");
     private static readonly object _sync = new object();
     private static readonly StringBuilder _buf = new StringBuilder();
     private static readonly Dictionary<int, long> _studyDown = new Dictionary<int, long>();
@@ -98,6 +100,7 @@ internal static class KeysLog
     private static uint _tid;
     private static NotifyIcon _tray;
     private static bool _paused, _quit;
+    private static bool _supervisor;
     private static StreamWriter _writer;
     private static string _dir, _path;
     private static DateTime _opened = DateTime.MinValue;
@@ -107,6 +110,7 @@ internal static class KeysLog
     private static long[] _studyHold;
     private static long[] _studyDownTimes;
     private static long _studyStart;
+    private static Process _agent;
 
     static KeysLog()
     {
@@ -133,6 +137,10 @@ internal static class KeysLog
     private static int Main(string[] args)
     {
         string mode = args.Length > 0 ? args[0] : "";
+        bool supervisor = HasArg(args, "--supervisor");
+        bool study = HasArg(args, "--study");
+        bool noTray = HasArg(args, "--no-tray");
+        _supervisor = supervisor;
         _dir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeySDetc");
         _path = Path.Combine(_dir, "keystrokes.log");
@@ -157,7 +165,7 @@ internal static class KeysLog
             return 0;
         }
 
-        if (mode == "--study" || mode == "/study") _studyArmed = true;
+        if (study || mode == "/study") _studyArmed = true;
 
         bool fresh;
         using (Mutex only = new Mutex(true, @"Local\KeySDetcKeys", out fresh))
@@ -167,30 +175,41 @@ internal static class KeysLog
             _tid = GetCurrentThreadId();
             _proc = Proc;
             if (!Install()) { Console.Error.WriteLine("SetWindowsHookEx failed: " + Marshal.GetLastWin32Error()); return 2; }
+            if (supervisor) StartAgent();
 
             _flusher = new Thread(Flusher);
             _flusher.IsBackground = true;
             _flusher.Start();
 
             ThreadPool.RegisterWaitForSingleObject(Stop, delegate { Quit(); }, null, Timeout.Infinite, false);
-            if (mode != "--no-tray") MakeTray();
+            if (!noTray) MakeTray();
 
-            SetTimer(IntPtr.Zero, UIntPtr.Zero, RehookMs, IntPtr.Zero);
+            SetTimer(IntPtr.Zero, UIntPtr.Zero, supervisor ? (uint)1000 : (uint)RehookMs, IntPtr.Zero);
 
             MSG msg;
             while (GetMessage(out msg, IntPtr.Zero, 0, 0) > 0)
             {
-                if (msg.message == WM_TIMER) { Rehook(); continue; }
+                if (msg.message == WM_TIMER) {
+                    if (supervisor) CheckAgent(); else Rehook();
+                    continue;
+                }
                 TranslateMessage(ref msg);
                 DispatchMessage(ref msg);
             }
 
             if (_hook != IntPtr.Zero) UnhookWindowsHookEx(_hook);
             lock (_sync) { _quit = true; }
+            if (supervisor) StopAgent();
             _flusher.Join(2000);
             if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
         }
         return 0;
+    }
+
+    private static bool HasArg(string[] args, string name)
+    {
+        foreach (string arg in args) if (arg == name || arg == "/" + name.Substring(2)) return true;
+        return false;
     }
 
     // ------------------------------------------------------------- hook
@@ -209,7 +228,38 @@ internal static class KeysLog
 
     private static void Quit()
     {
+        lock (_sync) { _quit = true; }
+        if (_supervisor) StopAgent();
         PostThreadMessage(_tid, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    private static void StartAgent()
+    {
+        if (_agent != null && !_agent.HasExited) return;
+        try
+        {
+            string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "keysdetc-agent.exe");
+            if (!File.Exists(exe)) return;
+            ProcessStartInfo si = new ProcessStartInfo(exe, "--supervisor-child run");
+            si.UseShellExecute = false;
+            si.CreateNoWindow = true;
+            _agent = Process.Start(si);
+        }
+        catch { _agent = null; }
+    }
+
+    private static void CheckAgent()
+    {
+        if (_quit) return;
+        if (_agent == null || _agent.HasExited) StartAgent();
+    }
+
+    private static void StopAgent()
+    {
+        if (_agent == null) return;
+        try { if (!_agent.HasExited) _agent.Kill(); } catch { }
+        try { _agent.Close(); } catch { }
+        _agent = null;
     }
 
     // called on the hook thread: no disk I/O, no allocation beyond the char
@@ -444,7 +494,7 @@ internal static class KeysLog
         ContextMenuStrip menu = new ContextMenuStrip();
         menu.Items.Add("Open log", null, delegate { OpenLog(); });
         menu.Items.Add("Status", null, delegate { ShowStatus(); });
-        menu.Items.Add("Pause / resume", null, delegate { _paused = !_paused; UpdateTray(); });
+        menu.Items.Add("Pause / resume", null, delegate { PauseToggle(); });
         menu.Items.Add("Stop", null, delegate { Quit(); });
 
         _tray = new NotifyIcon();
@@ -466,6 +516,13 @@ internal static class KeysLog
         if (_tray == null) return;
         _tray.Text = _paused ? "keysdetc-keys (paused)" : "keysdetc-keys";
         ShowStatus();
+    }
+
+    private static void PauseToggle()
+    {
+        _paused = !_paused;
+        if (_supervisor) AgentPause.Set();
+        UpdateTray();
     }
 
     private static void ShowStatus()
