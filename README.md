@@ -48,11 +48,23 @@ The files under `restored-keysdetc/` are now unencrypted. Keep them private.
 The deployment files are under `deploy/hr-server/` and the test buffer is
 under `simulation/` inside the restore directory.
 
+## Test V1, V2 and V3 on Windows
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\test-windows.ps1
+```
+
+This runs every test, a Windows-layer smoke test, a V1/V2 end-to-end run on synthetic typists and
+the V3 checks, without reading your keyboard. See [docs/WINDOWS_TESTING.md](docs/WINDOWS_TESTING.md)
+for setup, results and manual steps. [docs/METHODS_AND_RESEARCH.md](docs/METHODS_AND_RESEARCH.md)
+explains every technique in plain language, with related papers, improvements, novelty, and
+policy and security findings.
+
 **Build status**
 
 | Phase | What | State |
 |---|---|---|
-| 1 | Windows agent (capture, privacy filters, encrypted buffer, upload client) | done, core tested on macOS, **Windows layer not yet run on Windows** |
+| 1 | Windows agent (capture, privacy filters, encrypted buffer, upload client) | done; hook, DPAPI, UI Automation and the PyInstaller build smoke-tested on Windows 10 ([WINDOWS_TESTING.md](docs/WINDOWS_TESTING.md)); tray and consent UI not yet tried on a volunteer laptop |
 | 2 | Server (FastAPI + PostgreSQL, Alembic, OpenAPI, Docker) | done, tested on PostgreSQL 16 in Docker; scoring endpoints return "unknown" until phase 4 |
 | 3 | Feature extraction + Manhattan baseline, [`FEATURES.md`](docs/FEATURES.md), golden file | done; run on pilot data, see below |
 | 4 | Main model (per-user RF/LightGBM), attribution, ONNX + Java example | next |
