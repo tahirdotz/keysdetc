@@ -152,7 +152,8 @@ internal static class KeysLog
             {
                 if (p.Id == current) continue;
                 found = true;
-                try { p.Kill(); p.WaitForExit(2000); } catch { }
+                try { p.Kill(); p.WaitForExit(2000); }
+                catch (Exception e) { Console.Error.WriteLine("kill failed: " + e.GetType().Name); }
                 p.Dispose();
             }
             try { EventWaitHandle.OpenExisting(@"Local\KeySDetcKeysStop").Set(); }
