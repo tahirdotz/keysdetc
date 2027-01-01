@@ -6,6 +6,7 @@ $dest = Join-Path $env:LOCALAPPDATA "Programs\KeySDetc"
 $data = Join-Path $env:LOCALAPPDATA "KeySDetc"
 
 Get-Process keysdetc-agent -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process keysdetc-keys -ErrorAction SilentlyContinue | Stop-Process -Force
 New-Item -ItemType Directory -Force -Path $dest, $data | Out-Null
 Copy-Item -Path (Join-Path $src "*") -Destination $dest -Recurse -Force
 # keep an existing agent.yaml (server address, enrollment code)
@@ -16,4 +17,7 @@ if (-not (Test-Path (Join-Path $dest "agent.yaml")) -and (Test-Path (Join-Path $
 Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "KeySDetc" `
     -Value ('"{0}"' -f (Join-Path $dest "keysdetc-agent.exe"))
 Start-Process (Join-Path $dest "keysdetc-agent.exe")
+Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "KeySDetcKeys" `
+    -Value ('"{0}"' -f (Join-Path $dest "keysdetc-keys.exe"))
+Start-Process (Join-Path $dest "keysdetc-keys.exe") -WindowStyle Hidden
 Write-Host "Installed to $dest. The consent window opens now; nothing is recorded until you agree."
