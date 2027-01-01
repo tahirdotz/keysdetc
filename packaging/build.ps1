@@ -7,7 +7,7 @@ param([string]$CertThumbprint = "", [string]$TimestampUrl = "http://timestamp.di
 # Pick an installed Python 3.11+ (older, well-tested versions first). Probed via cmd so a missing
 # version does not raise a PowerShell error.
 $pyver = $null
-foreach ($v in "3.12", "3.11", "3.13", "3.14", "3.15") {
+foreach ($v in "3.11") {
     cmd /c "py -$v -c pass >nul 2>&1"
     if ($LASTEXITCODE -eq 0) { $pyver = $v; break }
 }
@@ -19,7 +19,8 @@ Write-Host "Using Python $pyver"
 $ErrorActionPreference = "Stop"
 function Check($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed - send the lines above to the developer" } }
 
-if (-not (Test-Path .venv-win\Scripts\python.exe)) {
+if (-not (Test-Path .venv-win\Scripts\python.exe) -or
+    (& .\.venv-win\Scripts\python.exe -c "import sys; print(sys.version_info[:2] == (3,11))").Trim() -ne "True") {
     if (Test-Path .venv-win) { Remove-Item -Recurse -Force .venv-win }   # left over from a failed run
     py "-$pyver" -m venv .venv-win; Check "creating the Python environment"
 }
@@ -46,8 +47,22 @@ if (Test-Path deploy\hr-server\for-laptops\agent.yaml) {
 $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework\v4.0.30319\csc.exe" }
 if (-not (Test-Path $csc)) { throw "csc.exe not found - .NET Framework 4 is part of Windows, is it disabled?" }
-& $csc /nologo /target:exe /optimize+ /platform:anycpu /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:dist\KeySDetc\keysdetc-keys.exe native\keyslog\KeysLog.cs
+& $csc /nologo /unsafe /target:exe /optimize+ /platform:anycpu /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:dist\KeySDetc\keysdetc-keys.exe native\keyslog\KeysLog.cs native\keyslog\PythonRuntime.cs
 Check "compiling the keystroke log"
+
+# Portable Python 3.11 runtime for the C# process. Copy the installed base
+# runtime, stdlib and venv site-packages; source package is copied into
+# site-packages so the embedded process has no editable .pth dependency.
+$runtime = "dist\KeySDetc\python-runtime"
+New-Item -ItemType Directory -Force -Path $runtime\Lib\site-packages | Out-Null
+$base = (& py "-3.11" -c "import sys; print(sys.base_prefix)").Trim()
+Copy-Item (Join-Path $base "python311.dll"), (Join-Path $base "python3.dll"),
+          (Join-Path $base "vcruntime140.dll"), (Join-Path $base "vcruntime140_1.dll") $runtime -ErrorAction SilentlyContinue
+Copy-Item (Join-Path $base "Lib") $runtime -Recurse -Force
+Copy-Item (Join-Path $base "DLLs") $runtime -Recurse -Force
+Copy-Item ".venv-win\Lib\site-packages\*" $runtime\Lib\site-packages -Recurse -Force
+Copy-Item "src\keysdetc" $runtime\Lib\site-packages\keysdetc -Recurse -Force
+Check "building the portable embedded Python runtime"
 
 if ($CertThumbprint) {
     $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
