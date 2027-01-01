@@ -10,8 +10,9 @@ internal static class PythonRuntime
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr LoadLibrary(string lpFileName);
-    [DllImport("python311.dll", CharSet = CharSet.Unicode, CallingConvention = CallingConvention.Cdecl)]
-    private static extern void Py_SetPythonHomeW(string home);
+    [DllImport("python311.dll", EntryPoint = "Py_SetPythonHome",
+        CharSet = CharSet.Unicode, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void Py_SetPythonHome(string home);
     [DllImport("python311.dll", CharSet = CharSet.Unicode, CallingConvention = CallingConvention.Cdecl)]
     private static extern void Py_SetPath(string path);
     [DllImport("python311.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -33,9 +34,11 @@ internal static class PythonRuntime
     private static extern IntPtr PyUnicode_FromString(
         [MarshalAs(UnmanagedType.LPStr)] string value);
     [DllImport("python311.dll", CallingConvention = CallingConvention.Cdecl)]
-    private static extern IntPtr PyObject_CallFunctionObjArgs(IntPtr callable,
-        IntPtr arg1, IntPtr arg2, IntPtr arg3, IntPtr arg4, IntPtr arg5,
-        IntPtr arg6, IntPtr terminator);
+    private static extern IntPtr PyTuple_New(int size);
+    [DllImport("python311.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int PyTuple_SetItem(IntPtr tuple, int index, IntPtr item);
+    [DllImport("python311.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr PyObject_Call(IntPtr callable, IntPtr args, IntPtr kwargs);
     [DllImport("python311.dll", CallingConvention = CallingConvention.Cdecl)]
     private static extern int PyGILState_Ensure();
     [DllImport("python311.dll", CallingConvention = CallingConvention.Cdecl)]
@@ -51,7 +54,7 @@ internal static class PythonRuntime
         string runtime = Path.Combine(baseDir, "python-runtime");
         string dll = Path.Combine(runtime, "python311.dll");
         if (LoadLibrary(dll) == IntPtr.Zero) return false;
-        Py_SetPythonHomeW(runtime);
+        Py_SetPythonHome(runtime);
         Py_SetPath(runtime + ";" + Path.Combine(runtime, "Lib") + ";" +
                    Path.Combine(runtime, "DLLs") + ";" +
                    Path.Combine(runtime, "Lib", "site-packages"));
@@ -83,11 +86,16 @@ internal static class PythonRuntime
         IntPtr c = PyLong_FromLong(scan);
         IntPtr d = PyLong_FromLong(flags);
         IntPtr e = PyLong_FromLong(wparam);
-        IntPtr result = PyObject_CallFunctionObjArgs(_push, a, b, c, d, e,
-                                                      IntPtr.Zero, IntPtr.Zero);
+        IntPtr tuple = PyTuple_New(5);
+        SetTuple(tuple, 0, a);
+        SetTuple(tuple, 1, b);
+        SetTuple(tuple, 2, c);
+        SetTuple(tuple, 3, d);
+        SetTuple(tuple, 4, e);
+        IntPtr result = PyObject_Call(_push, tuple, IntPtr.Zero);
         if (result == IntPtr.Zero) PyErr_Print();
         else Py_DecRef(result);
-        Py_DecRef(a); Py_DecRef(b); Py_DecRef(c); Py_DecRef(d); Py_DecRef(e);
+        Py_DecRef(tuple);
         PyGILState_Release(gil);
     }
 
@@ -96,13 +104,17 @@ internal static class PythonRuntime
         if (!_ready) return;
         int gil = PyGILState_Ensure();
         IntPtr arg = PyUnicode_FromString(path);
-        IntPtr result = PyObject_CallFunctionObjArgs(_submit, arg, IntPtr.Zero,
-                                                      IntPtr.Zero, IntPtr.Zero,
-                                                      IntPtr.Zero, IntPtr.Zero,
-                                                      IntPtr.Zero);
+        IntPtr tuple = PyTuple_New(1);
+        SetTuple(tuple, 0, arg);
+        IntPtr result = PyObject_Call(_submit, tuple, IntPtr.Zero);
         if (result == IntPtr.Zero) PyErr_Print();
         else Py_DecRef(result);
-        Py_DecRef(arg);
+        Py_DecRef(tuple);
         PyGILState_Release(gil);
+    }
+
+    private static void SetTuple(IntPtr tuple, int index, IntPtr item)
+    {
+        if (PyTuple_SetItem(tuple, index, item) != 0) Py_DecRef(item);
     }
 }
