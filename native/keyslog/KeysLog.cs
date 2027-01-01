@@ -121,22 +121,26 @@ internal static class KeysLog
     private static int Main(string[] args)
     {
         string mode = args.Length > 0 ? args[0] : "";
+        _dir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeySDetc");
+        _path = Path.Combine(_dir, "keystrokes.log");
+
         if (mode == "--stop" || mode == "/stop")
         {
             try { EventWaitHandle.OpenExisting(@"Local\KeySDetcKeysStop").Set(); return 0; }
             catch (WaitHandleCannotBeOpenedException) { return 1; }
         }
 
+        if (mode == "--status" || mode == "/status")
+        {
+            Console.WriteLine(StatusText());
+            return IsRunning() ? 0 : 1;
+        }
+
         bool fresh;
         using (Mutex only = new Mutex(true, @"Local\KeySDetcKeys", out fresh))
         {
             if (!fresh) return 0;
-
-            _dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KeySDetc");
-            _path = Path.Combine(_dir, "keystrokes.log");
-
-            if (mode == "--status" || mode == "/status") { Console.WriteLine(StatusText()); return 0; }
 
             _tid = GetCurrentThreadId();
             _proc = Proc;
