@@ -363,10 +363,18 @@ internal static class KeysLog
         _tray.ShowBalloonTip(4000);
     }
 
+    private static bool IsRunning()
+    {
+        Mutex m;
+        if (!Mutex.TryOpenExisting(@"Local\KeySDetcKeys", out m)) return false;
+        m.Dispose();
+        return true;
+    }
+
     private static string StatusText()
     {
         StringBuilder sb = new StringBuilder();
-        sb.Append(_paused ? "paused" : "running");
+        sb.Append(!IsRunning() ? "not running" : (_paused ? "paused" : "running"));
         sb.Append(", log: ");
         sb.Append(_path);
         try
