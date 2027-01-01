@@ -43,7 +43,10 @@ def issue(path, subject, phase):
     token = secrets.token_urlsafe(32)
     with transaction(path) as db:
         rows = db.execute("SELECT phase,used,expires FROM tickets WHERE subject=?", (subject,)).fetchall()
-        if any(expiry > time.time() and n < PHASES[p] for p, n, expiry in rows):
+        # A renewed reference link only collects the missing blocks, so a reference
+        # phase is finished once all its tickets together reach the phase total.
+        done = {p: sum(n for label, n, _ in rows if label == p) for p in ("train", "calibrate")}
+        if any(expiry > time.time() and done.get(p, n) < PHASES[p] for p, n, expiry in rows):
             raise ValueError("Finish the current session before issuing another.")
         for p in ("train", "calibrate"):
             count = sum(n for label, n, _ in rows if p == label)

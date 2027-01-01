@@ -25,10 +25,16 @@ excluded_processes:
   - consent.exe
   - mstsc.exe            # keystrokes go to a remote machine
   - vmconnect.exe
+  - msrdc.exe            # Remote Desktop (Azure Virtual Desktop / Windows 365) session window
+  - anydesk.exe          # remote-control tools: keystrokes go to another machine
+  - teamviewer.exe
+  - rustdesk.exe
+  - vncviewer.exe
 
 # Second line of defence behind the UI Automation IsPassword check:
 # any window whose title matches is not recorded (login / OTP / PIN pages).
-sensitive_title_regex: '(?i)\b(log\s?in|log\s?on|sign\s?in|password|passcode|otp|pin code|credential)\b'
+# Bangla: password, login, OTP (no \b: Bangla vowel signs are not word characters).
+sensitive_title_regex: '(?i)\b(log\s?in|log\s?on|sign\s?in|password|passcode|otp|pin|pin code|credential|verification code|security code|two[- ]?factor|2fa)\b|পাসও(?:য়|য়)ার্ড|লগইন|ওটিপি'
 
 rules:
   - category: cbs

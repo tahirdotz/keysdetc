@@ -42,6 +42,27 @@ def test_password_managers_and_login_pages_are_excluded():
     assert C.classify("chrome.exe", "Blogging tips")[1] is False       # 'log in' needs a word boundary
 
 
+@pytest.mark.parametrize("proc", ["AnyDesk.exe", "TeamViewer.exe", "msrdc.exe", "rustdesk.exe", "vncviewer.exe"])
+def test_remote_control_clients_are_excluded(proc):
+    # Like mstsc.exe: the keystrokes belong to another machine, possibly its login screen.
+    assert C.classify(proc, "Remote session")[1] is True
+
+
+@pytest.mark.parametrize("title", [
+    "Enter verification code - Google Chrome", "Security code | Bank", "Two-factor authentication",
+    "2FA setup", "Enter PIN", "\u09aa\u09be\u09b8\u0993\u09df\u09be\u09b0\u09cd\u09a1 \u09a6\u09bf\u09a8",
+    "\u09aa\u09be\u09b8\u0993\u09af\u09bc\u09be\u09b0\u09cd\u09a1", "\u09b2\u0997\u0987\u09a8 - \u09ac\u09cd\u09af\u09be\u0999\u09cd\u0995",
+    "\u0993\u099f\u09bf\u09aa\u09bf \u09a6\u09bf\u09a8",
+])
+def test_otp_pin_and_bangla_login_titles_are_excluded(title):
+    assert C.classify("chrome.exe", title)[1] is True
+
+
+@pytest.mark.parametrize("title", ["Pinned messages - WhatsApp", "Spinning up the server", "Prothom Alo"])
+def test_ordinary_titles_are_not_excluded(title):
+    assert C.classify("chrome.exe", title)[1] is False
+
+
 def test_unknown_category_in_yaml_is_rejected():
     with pytest.raises(ValueError):
         Categorizer({"rules": [{"category": "games", "processes": ["x.exe"]}]})
