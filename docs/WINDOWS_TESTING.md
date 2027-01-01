@@ -54,7 +54,7 @@ Windows 10 Pro 19045, Python 3.11.17, Node 24, Chrome, branch `claude/project-se
 | PyInstaller build (`packaging\build.ps1`) | `dist\KeySDetc\keysdetc-agent.exe` and `keysdetc-agentc.exe` built, and `simulate`/`dump` work from the frozen exe |
 | V1/V2 end to end | below |
 | V3 parity tests, PromptLab, headless Chrome | all passed |
-| V3 CMU benchmark | not run: needs the public dataset download (section 5) |
+| V3 CMU benchmark | Reproduced exactly. The dataset matched the expected SHA-256. All three outputs (`cmu_study.py`, `--rich`, `paired.py`) are identical to `research\cmu_results.txt`, `cmu_rich_results.txt` and `paired_results.txt`. 8-20 s each. |
 
 End-to-end run on synthetic typists (`scripts\e2e_v1_v2.py`, seed 7). **These are not research
 results**: simulated people differ only in average speed, so they are far easier to tell apart
@@ -68,6 +68,21 @@ than real people. The run checks that every step works and that V1 and V2 see th
 
 The recorded impostor session (SIM2 typing on SIM1's laptop) was caught at every window size
 after 1,050 to 1,400 keystrokes. "Delete my data" left 0 keys on the server.
+
+V3 on the public CMU data (51 typists; enrol on sessions 1-4, calibrate on 5-6, test on 7-8).
+HTER is held-out half total error; lower is better. Full tables are in `research\paired_results.txt`.
+
+| Holds per window | zones (V1 method) | zones_log (V2 method) | compact19 (positions) | sides22 | fusion |
+|---:|---:|---:|---:|---:|---:|
+| 50 | 17.23% | 18.88% | 13.24% | 13.65% | 13.95% |
+| 100 | 16.53% | 17.41% | 12.51% | 12.73% | 13.20% |
+| 200 | 13.25% | 15.34% | 13.40% | 12.77% | 12.36% |
+
+Individual positions beat zones by about 4 points at 50 and 100 holds (paired intervals exclude
+zero). At 200 holds the gap is +0.15 points, with an interval of −2.59 to +3.25, so a tie cannot be
+ruled out. The log score (V2) had higher error than plain scaled distance in every matched
+comparison but one (compact19 at 200 holds, 0.12 points lower, well within noise). Adding more
+features (36 instead of 19) made results worse.
 
 ## 4. Each version by hand
 

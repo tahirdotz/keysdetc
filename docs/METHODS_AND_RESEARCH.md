@@ -24,7 +24,7 @@ keystrokes is destroyed before anything is saved.
 | **Score** | mean of \|x − μ\| / MAD over usable features | mean of log(1 + \|x − μ\| / MAD) | 11 models side by side: zones, zones_log, holds10, compact19, rich36, sides22 (each also _log), fusion |
 | **Decision** | pooled EER threshold (research), risk smoothing planned | same | per-model cutoff = 9th of 10 calibration scores |
 | **Code** | `agent/`, `server/`, `common/features.py`, `common/manhattan.py` | `LogManhattanModel`, `analysis/compare.py` | `study/`, `research/`, `deploy/study/` |
-| **Status** | Pilot: 7 people, EER 11.8% / 6.8% / 4.3% at 50/100/200 records (README) | Worse than V1 in every matched CMU comparison (`research/cmu_results.txt`) | On CMU, compact19 beat zones by about 4 points at 50 and 100 holds and tied at 200 (`research/paired_results.txt`) |
+| **Status** | Pilot: 7 people, EER 11.8% / 6.8% / 4.3% at 50/100/200 records (README) | Worse than V1 in 23 of 24 matched CMU comparisons; reproduced on Windows, 1 Jan 2027 | On CMU, compact19 beat zones by about 4 points at 50 and 100 holds and tied at 200 (`research/paired_results.txt`) |
 
 ## 3. Every technique, briefly: what it does and how
 
@@ -142,7 +142,7 @@ venue, pages and DOI before citing, as `paper/references.bib` already warns.
 **Models (scoring only, so no workstation update)**
 
 5. **Per-user thresholds and score normalization** (z-norm against a cohort). A pooled threshold is unfair to very consistent or very variable typists.
-6. **Better distances.** Zhong-Deng-Jain mixed distance, per-feature weights learned from training spread, ITAD-style per-digraph tail densities on the raw bag (no windows needed), and one-class SVM or Isolation Forest as phase-4 candidates. V2's log helped nowhere, so drop it or replace it with a robust alternative such as a trimmed mean of distances.
+6. **Better distances.** Zhong-Deng-Jain mixed distance, per-feature weights learned from training spread, ITAD-style per-digraph tail densities on the raw bag (no windows needed), and one-class SVM or Isolation Forest as phase-4 candidates. V2's log was worse in 23 of 24 matched CMU comparisons (the exception, 0.12 points, is noise), so drop it or replace it with a robust alternative such as a trimmed mean of distances.
 7. **Fusion of complementary scores** after normalization. The fusion arm in V3 already hints at a gain at 200 holds.
 8. **Adaptation.** Update the profile slowly with confidently genuine windows to follow drift (new keyboard, injury), and never with windows near the threshold.
 
