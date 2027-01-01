@@ -231,7 +231,8 @@ internal static class KeysLog
     private static void Quit()
     {
         lock (_sync) { _quit = true; }
-        PostThreadMessage(_tid, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+        if (!PostThreadMessage(_tid, WM_QUIT, IntPtr.Zero, IntPtr.Zero))
+            Environment.Exit(0);
     }
 
     // called on the hook thread: no disk I/O, no allocation beyond the char
