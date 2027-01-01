@@ -4,6 +4,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -13,7 +14,8 @@ using System.Windows.Forms;
 internal static class KeysLog
 {
     private const int WH_KEYBOARD_LL = 13;
-    private const int WM_KEYDOWN = 0x0100, WM_SYSKEYDOWN = 0x0104;
+    private const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101;
+    private const int WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105;
     private const int WM_TIMER = 0x0113, WM_QUIT = 0x0012;
     private const uint LLKHF_EXTENDED = 0x01, LLKHF_INJECTED = 0x10;
     private const int VK_SHIFT = 0x10, VK_LSHIFT = 0xA0, VK_RSHIFT = 0xA1;
@@ -85,6 +87,11 @@ internal static class KeysLog
         new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\KeySDetcKeysStop");
     private static readonly object _sync = new object();
     private static readonly StringBuilder _buf = new StringBuilder();
+    private static readonly Dictionary<int, long> _studyDown = new Dictionary<int, long>();
+    private static readonly List<long[]> _studyRows = new List<long[]>();
+    private static readonly int[] _studyTargets = {
+        0x50, 0x4C, 0x41, 0x59, 0x20, 0x4D, 0x55, 0x53, 0x49, 0x43
+    };
 
     private static HookProc _proc;
     private static IntPtr _hook = IntPtr.Zero;
@@ -95,6 +102,11 @@ internal static class KeysLog
     private static string _dir, _path;
     private static DateTime _opened = DateTime.MinValue;
     private static Thread _flusher;
+    private static bool _studyArmed;
+    private static int _studyPos;
+    private static long[] _studyHold;
+    private static long[] _studyDownTimes;
+    private static long _studyStart;
 
     static KeysLog()
     {
@@ -136,6 +148,16 @@ internal static class KeysLog
             Console.WriteLine(StatusText());
             return IsRunning() ? 0 : 1;
         }
+
+        if (mode == "--feed" || mode == "/feed")
+        {
+            if (args.Length < 2) return 2;
+            _studyArmed = true;
+            Feed(args[1]);
+            return 0;
+        }
+
+        if (mode == "--study" || mode == "/study") _studyArmed = true;
 
         bool fresh;
         using (Mutex only = new Mutex(true, @"Local\KeySDetcKeys", out fresh))
@@ -196,11 +218,20 @@ internal static class KeysLog
         if (nCode == 0 && !_paused)
         {
             int msg = wParam.ToInt32();
-            if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
+            if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN || msg == WM_KEYUP || msg == WM_SYSKEYUP)
             {
                 KBDLLHOOKSTRUCT k =
                     (KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(KBDLLHOOKSTRUCT));
-                try { OnKey((int)k.vkCode, (int)k.scanCode, k.flags); }
+                try
+                {
+                    long now = Stopwatch.GetTimestamp();
+                    if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN)
+                    {
+                        OnStudyDown((int)k.vkCode, now, (k.flags & LLKHF_INJECTED) != 0);
+                        OnKey((int)k.vkCode, (int)k.scanCode, k.flags);
+                    }
+                    else OnStudyUp((int)k.vkCode, now, (k.flags & LLKHF_INJECTED) != 0);
+                }
                 catch { }
             }
         }
@@ -246,6 +277,88 @@ internal static class KeysLog
         {
             _buf.Append(s);
             if (_buf.Length >= FlushChars && !_quit) Drain(false);
+        }
+
+        private static void OnStudyDown(int vk, long now, bool injected)
+        {
+            if (!_studyArmed || injected || _studyDown.ContainsKey(vk)) return;
+            if (_studyPos == 0) _studyStart = now;
+            if (vk != _studyTargets[_studyPos])
+            {
+                _studyPos = 0;
+                _studyDown.Clear();
+                _studyHold = null;
+                _studyDownTimes = null;
+                return;
+            }
+            _studyDown[vk] = now;
+            if (_studyHold == null)
+            {
+                _studyHold = new long[10];
+                _studyDownTimes = new long[10];
+            }
+            _studyDownTimes[_studyPos] = now;
+            _studyPos++;
+        }
+
+        private static void OnStudyUp(int vk, long now, bool injected)
+        {
+            if (!_studyArmed || injected || !_studyDown.ContainsKey(vk)) return;
+            long down = _studyDown[vk];
+            _studyDown.Remove(vk);
+            int pos = Array.IndexOf(_studyTargets, vk);
+            if (pos < 0 || pos >= _studyPos || _studyHold == null) return;
+            _studyHold[pos] = now - down;
+            if (_studyPos != 10 || _studyDown.Count != 0) return;
+            for (int i = 0; i < 10; i++) if (_studyHold[i] == 0) return;
+            long[] row = new long[19];
+            for (int i = 0; i < 10; i++) row[i] = _studyHold[i];
+            for (int i = 0; i < 9; i++) row[10 + i] = _studyDownTimes[i + 1] - _studyDownTimes[i];
+            _studyRows.Add(row);
+            _studyPos = 0;
+            _studyHold = null;
+            _studyDownTimes = null;
+            if (_studyRows.Count == 5) WriteStudyBlock();
+        }
+
+        private static void WriteStudyBlock()
+        {
+            string block = Path.Combine(_dir, "study-block-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json");
+            Directory.CreateDirectory(_dir);
+            using (StreamWriter w = new StreamWriter(block, false, new UTF8Encoding(false)))
+            {
+                w.Write("{\"target\":\"play music\",\"rows\":[");
+                for (int r = 0; r < _studyRows.Count; r++)
+                {
+                    if (r > 0) w.Write(",");
+                    w.Write("[");
+                    for (int i = 0; i < _studyRows[r].Length; i++)
+                    {
+                        if (i > 0) w.Write(",");
+                        w.Write(_studyRows[r][i].ToString());
+                    }
+                    w.Write("]");
+                }
+                w.Write("],\"clock_ticks_per_second\":");
+                w.Write(Stopwatch.Frequency);
+                w.Write("}");
+            }
+            _studyRows.Clear();
+            _studyArmed = false;
+        }
+
+        private static void Feed(string path)
+        {
+            foreach (string line in File.ReadAllLines(path))
+            {
+                string[] p = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (p.Length != 3) continue;
+                int vk;
+                long tick;
+                if (!int.TryParse(p[1], out vk) || !long.TryParse(p[2], out tick)) continue;
+                if (p[0] == "down") OnStudyDown(vk, tick, false);
+                else if (p[0] == "up") OnStudyUp(vk, tick, false);
+            }
         }
     }
 
