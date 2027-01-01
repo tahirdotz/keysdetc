@@ -36,6 +36,9 @@ class AgentConfig:
 
     data_dir: str = ""
     categories_file: str = ""
+    study_url: str = ""
+    study_token_file: str = ""
+    study_ca_bundle: object = True
 
     @property
     def data_path(self) -> Path:
@@ -49,7 +52,9 @@ class AgentConfig:
 
         if isinstance(self.tls_verify, str):
             self.tls_verify = fix(self.tls_verify)
-        for name in ("data_dir", "categories_file"):
+        if isinstance(self.study_ca_bundle, str):
+            self.study_ca_bundle = fix(self.study_ca_bundle)
+        for name in ("data_dir", "categories_file", "study_token_file"):
             v = getattr(self, name)
             if v:
                 setattr(self, name, fix(v))
