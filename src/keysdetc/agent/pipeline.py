@@ -141,7 +141,7 @@ class KeystrokeProcessor:
         reason = None
         if ctx.excluded:
             reason = "dropped_excluded"
-        elif ctx.password is True:
+        elif ctx.password is True and self._drop_unknown:
             reason = "dropped_password"
         elif ctx.password is None and self._drop_unknown:
             reason = "dropped_password_unknown"
