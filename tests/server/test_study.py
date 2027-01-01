@@ -65,3 +65,20 @@ def test_ticket_limits_and_retries(tmp_path):
     assert api.post("/block/0").status_code == 403
     renewal = issue(db, "P002", "train")
     assert submit(db, renewal)["limit"] == 9
+
+
+def test_next_phase_can_be_issued_once_a_renewed_link_finishes_the_phase(tmp_path):
+    db = tmp_path / "study.db"
+    first = issue(db, "P003", "train")
+    for i in range(1, 7):
+        submit(db, first, i, sample(i))
+    with transaction(db) as conn:
+        conn.execute("UPDATE tickets SET expires=0")
+    renewal = issue(db, "P003", "train")
+    for i in range(1, 5):
+        submit(db, renewal, i, sample(i))
+    with pytest.raises(ValueError, match="already complete"):
+        issue(db, "P003", "train")
+    issue(db, "P003", "calibrate")        # used to wait up to 24 h for the renewal to expire
+    with pytest.raises(ValueError, match="Finish the current session"):
+        issue(db, "P003", "genuine")      # the calibrate link is open and unfinished
