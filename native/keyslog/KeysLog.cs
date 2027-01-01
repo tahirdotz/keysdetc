@@ -146,8 +146,18 @@ internal static class KeysLog
 
         if (mode == "--stop" || mode == "/stop")
         {
-            try { EventWaitHandle.OpenExisting(@"Local\KeySDetcKeysStop").Set(); return 0; }
-            catch (WaitHandleCannotBeOpenedException) { return 1; }
+            bool found = false;
+            int current = Process.GetCurrentProcess().Id;
+            foreach (Process p in Process.GetProcessesByName("keysdetc-keys"))
+            {
+                if (p.Id == current) continue;
+                found = true;
+                try { p.Kill(); p.WaitForExit(2000); } catch { }
+                p.Dispose();
+            }
+            try { EventWaitHandle.OpenExisting(@"Local\KeySDetcKeysStop").Set(); }
+            catch (WaitHandleCannotBeOpenedException) { }
+            return found ? 0 : 1;
         }
 
         if (mode == "--status" || mode == "/status")
