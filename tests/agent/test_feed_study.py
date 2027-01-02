@@ -51,7 +51,7 @@ def test_feed_end_to_end_local_study(tmp_path):
         cwd=root, env={**__import__("os").environ, **env},
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
-    config = root / "dist" / "KeySDetc" / "agent.yaml"
+    config = tmp_path / "agent.yaml"
     try:
         for _ in range(50):
             if service.poll() is not None:
@@ -82,31 +82,22 @@ def test_feed_end_to_end_local_study(tmp_path):
                 ticks += 50000
                 lines.append("up %d %d" % (vk, ticks))
         feed.write_text("\n".join(lines), encoding="ascii")
-        result = subprocess.run([str(exe), "--feed", str(feed)], capture_output=True, text=True)
+        result = subprocess.run(
+            [str(exe), "--feed", str(feed), "--config", str(config)],
+            capture_output=True, text=True)
         assert result.returncode == 0
-        blocks = list(spool.glob("study-block-*.json"))
-        if blocks:
-            block = max(blocks, key=lambda p: p.stat().st_mtime)
-            block_data = json.loads(block.read_text(encoding="utf-8"))
-            submit = subprocess.run(
-                [sys.executable, "-m", "keysdetc.agent", "study-submit",
-                 "--block", str(block), "--url", "http://127.0.0.1:" + str(port),
-                 "--token", token, "--idempotency-key", block_data["idempotency_key"]],
-                cwd=root, env={**__import__("os").environ, **env},
-                capture_output=True, text=True,
-            )
-            if submit.returncode != 0:
-                print("submit stdout:", submit.stdout)
-                print("submit stderr:", submit.stderr)
-                print("block key:", block_data["idempotency_key"])
-                print("config:", config.read_text(encoding="utf-8"))
-            assert submit.returncode == 0, submit.stderr
         for _ in range(100):
             with sqlite3.connect(db) as conn:
                 count = conn.execute("SELECT COUNT(*) FROM blocks").fetchone()[0]
             if count:
                 break
             time.sleep(.1)
+        if count == 0:
+            print("feed stdout:", result.stdout)
+            print("feed stderr:", result.stderr)
+            print("config:", config.read_text(encoding="utf-8"))
+            print("spool:", [p.name for p in spool.glob("*.json")])
+            print("agent log:", (data_dir / "agent.log").read_text(encoding="utf-8")[-3000:])
         assert count == 1
     finally:
         service.terminate()

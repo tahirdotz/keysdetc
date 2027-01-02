@@ -189,8 +189,11 @@ internal static class KeysLog
         if (mode == "--feed" || mode == "/feed")
         {
             if (args.Length < 2) return 2;
-            if (!PythonRuntime.Start(AppDomain.CurrentDomain.BaseDirectory)) return 2;
-            bool waitStudy = HasStudyConfig(AppDomain.CurrentDomain.BaseDirectory);
+            string configPath = GetArg(args, "--config");
+            if (string.IsNullOrEmpty(configPath))
+                configPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "agent.yaml");
+            if (!PythonRuntime.Start(AppDomain.CurrentDomain.BaseDirectory, configPath)) return 2;
+            bool waitStudy = HasStudyConfig(configPath);
             if (waitStudy)
             {
                 _feedWaiting = true;
@@ -214,7 +217,7 @@ internal static class KeysLog
             _tid = GetCurrentThreadId();
             _proc = Proc;
             if (!Install()) { Console.Error.WriteLine("SetWindowsHookEx failed: " + Marshal.GetLastWin32Error()); return 2; }
-            if (supervisor && !PythonRuntime.Start(AppDomain.CurrentDomain.BaseDirectory))
+            if (supervisor && !PythonRuntime.Start(AppDomain.CurrentDomain.BaseDirectory, null))
             {
                 Console.Error.WriteLine("embedded Python 3.11 failed to start");
                 return 2;
@@ -263,11 +266,18 @@ internal static class KeysLog
         return false;
     }
 
-    private static bool HasStudyConfig(string baseDir)
+    private static string GetArg(string[] args, string name)
+    {
+        for (int i = 0; i + 1 < args.Length; i++)
+            if (args[i] == name) return args[i + 1];
+        return null;
+    }
+
+    private static bool HasStudyConfig(string configPath)
     {
         try
         {
-            string text = File.ReadAllText(Path.Combine(baseDir, "agent.yaml"));
+            string text = File.ReadAllText(configPath);
             return text.Contains("study_url:") && text.Contains("study_token_file:");
         }
         catch { return false; }

@@ -56,7 +56,7 @@ internal static class PythonRuntime
     [DllImport("python311.dll", CallingConvention = CallingConvention.Cdecl)]
     private static extern void PyErr_Print();
 
-    public static bool Start(string baseDir)
+    public static bool Start(string baseDir, string configPath)
     {
         if (_ready) return true;
         string runtime = Path.Combine(baseDir, "python-runtime");
@@ -69,7 +69,8 @@ internal static class PythonRuntime
         Py_Initialize();
         PyEval_SaveThread();
         int gil = PyGILState_Ensure();
-        string config = Path.Combine(baseDir, "agent.yaml");
+        string config = configPath;
+        if (string.IsNullOrEmpty(config)) config = Path.Combine(baseDir, "agent.yaml");
         string arg = File.Exists(config) ? "'" + config.Replace("\\", "\\\\").Replace("'", "\\'") + "'" : "None";
         if (PyRun_SimpleString("import keysdetc.agent.embedded as _ke; _ke_start_result = _ke.start(" + arg + ")") != 0)
         {
