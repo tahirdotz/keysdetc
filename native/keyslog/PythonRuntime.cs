@@ -7,6 +7,7 @@ internal static class PythonRuntime
     private static IntPtr _push;
     private static IntPtr _submit;
     private static IntPtr _stop;
+    private static IntPtr _deleteData;
     private static bool _ready;
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
@@ -95,8 +96,10 @@ internal static class PythonRuntime
         _push = PyObject_GetAttrString(module, "push");
         _submit = PyObject_GetAttrString(module, "submit_block");
         _stop = PyObject_GetAttrString(module, "stop");
+        _deleteData = PyObject_GetAttrString(module, "delete_data");
         Py_DecRef(module);
-        if (_push == IntPtr.Zero || _submit == IntPtr.Zero || _stop == IntPtr.Zero)
+        if (_push == IntPtr.Zero || _submit == IntPtr.Zero || _stop == IntPtr.Zero ||
+            _deleteData == IntPtr.Zero)
         {
             PyErr_Print();
             PyGILState_Release(gil);
@@ -137,6 +140,24 @@ internal static class PythonRuntime
         IntPtr tuple = PyTuple_New(1);
         SetTuple(tuple, 0, arg);
         IntPtr result = PyObject_Call(_submit, tuple, IntPtr.Zero);
+        bool ok = false;
+        if (result == IntPtr.Zero) PyErr_Print();
+        else
+        {
+            ok = PyObject_IsTrue(result) != 0;
+            Py_DecRef(result);
+        }
+        Py_DecRef(tuple);
+        PyGILState_Release(gil);
+        return ok;
+    }
+
+    public static bool DeleteData()
+    {
+        if (!_ready) return false;
+        int gil = PyGILState_Ensure();
+        IntPtr tuple = PyTuple_New(0);
+        IntPtr result = PyObject_Call(_deleteData, tuple, IntPtr.Zero);
         bool ok = false;
         if (result == IntPtr.Zero) PyErr_Print();
         else
