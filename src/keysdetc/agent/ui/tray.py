@@ -1,4 +1,4 @@
-"""Tray icon: always shows whether recording is on; Pause/Resume; Status; Delete my data; Exit."""
+"""Legacy Python-only tray; the packaged application uses the native C# tray."""
 from __future__ import annotations
 
 import ctypes

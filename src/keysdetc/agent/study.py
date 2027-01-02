@@ -1,4 +1,4 @@
-"""Submit a completed C# keylogger block to the fixed-prompt study service."""
+"""Legacy fixed-prompt block submission retained for compatibility tests."""
 from __future__ import annotations
 
 import json
