@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import getpass
+import logging
 import os
 import threading
 import time
@@ -17,11 +18,14 @@ from .main import _categories_path, _setup_logging
 
 _runtime = None
 _cfg = None
+_store = None
+_uploader_stop = None
+log = logging.getLogger("keysdetc")
 
 
 def start(config_path=None) -> int:
     """Start V1 storage/upload, V2 background compare, and V3 submit support."""
-    global _runtime, _cfg
+    global _runtime, _cfg, _store, _uploader_stop
     if _runtime is not None:
         return 1
     from .ui import consent
@@ -29,7 +33,8 @@ def start(config_path=None) -> int:
 
     _cfg = AgentConfig.load(Path(config_path) if config_path else None)
     _setup_logging(_cfg.data_path, console=False)
-    store = Store(_cfg.data_path, max_rows=_cfg.max_buffered_chunks)
+    _store = Store(_cfg.data_path, max_rows=_cfg.max_buffered_chunks)
+    store = _store
     ident = store.get_meta("identity")
     if not ident or ident.get("consent_version") != consent.CONSENT_VERSION:
         emp = consent.ask_consent((ident or {}).get("employee_id") or getpass.getuser())
@@ -47,8 +52,8 @@ def start(config_path=None) -> int:
     core.processor.paused = paused
     core.start()
     uploader = Uploader(_cfg, store, session_id=str(uuid.uuid4()))
-    stop = threading.Event()
-    threading.Thread(target=uploader.loop, args=(stop,), name="keysdetc-upload",
+    _uploader_stop = threading.Event()
+    threading.Thread(target=uploader.loop, args=(_uploader_stop,), name="keysdetc-upload",
                      daemon=True).start()
 
     def pause_event_loop() -> None:
@@ -73,8 +78,24 @@ def start(config_path=None) -> int:
     _runtime = core
 
     from ..analysis import service
-    service.start(_cfg.data_path)
+    service.start(_cfg.data_path, _cfg.v2_database_url)
+    retry_spool()
     return 1
+
+
+def stop() -> None:
+    """Stop embedded V1 work and close its store."""
+    global _runtime, _store, _uploader_stop
+    if _runtime is None:
+        return
+    if _uploader_stop is not None:
+        _uploader_stop.set()
+    _runtime.stop()
+    if _store is not None:
+        _store.close()
+    _runtime = None
+    _store = None
+    _uploader_stop = None
 
 
 def push(ts_ns: int, vk: int, scan: int, flags: int, wparam: int) -> None:
@@ -85,11 +106,27 @@ def push(ts_ns: int, vk: int, scan: int, flags: int, wparam: int) -> None:
 
 def submit_block(path: str) -> bool:
     """Submit a C#-written V3 block using existing Python study-submit."""
-    if _cfg is None or not _cfg.study_url or not _cfg.study_token_file:
+    try:
+        if _cfg is None or not _cfg.study_url or not _cfg.study_token_file:
+            return False
+        from .study import read_block, submit
+        token = Path(_cfg.study_token_file).read_text(encoding="utf-8").strip()
+        if not token:
+            return False
+        submit(_cfg.study_url, token, read_block(Path(path)), _cfg.study_ca_bundle)
+        return True
+    except Exception:
+        log.exception("study submit failed")
         return False
-    from .study import read_block, submit
-    token = Path(_cfg.study_token_file).read_text(encoding="utf-8").strip()
-    if not token:
-        return False
-    submit(_cfg.study_url, token, read_block(Path(path)), _cfg.study_ca_bundle)
-    return True
+
+
+def retry_spool() -> None:
+    """Retry all completed V3 blocks left in the spool."""
+    if _cfg is None:
+        return
+    spool = _cfg.data_path / "study-spool"
+    if not spool.exists():
+        return
+    for block in spool.glob("*.json"):
+        if submit_block(str(block)):
+            block.unlink(missing_ok=True)
