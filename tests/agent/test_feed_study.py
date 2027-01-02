@@ -19,6 +19,7 @@ def test_feed_end_to_end_local_study(tmp_path):
     exe = root / "dist" / "KeySDetc" / "keysdetc-keys.exe"
     if not exe.exists():
         pytest.skip("dist KeySDetc build missing")
+    subprocess.run([str(exe), "--stop"], capture_output=True)
     db = tmp_path / "study.db"
     data_dir = Path.home() / "AppData" / "Local" / "KeySDetc"
     spool = data_dir / "study-spool"
@@ -83,22 +84,30 @@ def test_feed_end_to_end_local_study(tmp_path):
         feed.write_text("\n".join(lines), encoding="ascii")
         result = subprocess.run([str(exe), "--feed", str(feed)], capture_output=True, text=True)
         assert result.returncode == 0
-        block = max(spool.glob("study-block-*.json"), key=lambda p: p.stat().st_mtime)
-        submit = subprocess.run(
-            [sys.executable, "-m", "keysdetc.agent", "study-submit",
-             "--block", str(block), "--url", "http://127.0.0.1:" + str(port),
-             "--token", token],
-            cwd=root, env={**__import__("os").environ, **env},
-            capture_output=True, text=True,
-        )
-        assert submit.returncode == 0, submit.stderr
+        blocks = list(spool.glob("study-block-*.json"))
+        if blocks:
+            block = max(blocks, key=lambda p: p.stat().st_mtime)
+            block_data = json.loads(block.read_text(encoding="utf-8"))
+            submit = subprocess.run(
+                [sys.executable, "-m", "keysdetc.agent", "study-submit",
+                 "--block", str(block), "--url", "http://127.0.0.1:" + str(port),
+                 "--token", token, "--idempotency-key", block_data["idempotency_key"]],
+                cwd=root, env={**__import__("os").environ, **env},
+                capture_output=True, text=True,
+            )
+            if submit.returncode != 0:
+                print("submit stdout:", submit.stdout)
+                print("submit stderr:", submit.stderr)
+                print("block key:", block_data["idempotency_key"])
+                print("config:", config.read_text(encoding="utf-8"))
+            assert submit.returncode == 0, submit.stderr
         for _ in range(100):
             with sqlite3.connect(db) as conn:
                 count = conn.execute("SELECT COUNT(*) FROM blocks").fetchone()[0]
             if count:
                 break
             time.sleep(.1)
-        assert count >= 1
+        assert count == 1
     finally:
         service.terminate()
         service.wait(timeout=5)

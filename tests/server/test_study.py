@@ -67,6 +67,23 @@ def test_ticket_limits_and_retries(tmp_path):
     assert submit(db, renewal)["limit"] == 9
 
 
+def test_idempotency_key_replays_response(tmp_path):
+    db = tmp_path / "study.db"
+    api = TestClient(create_app(db))
+    token = issue(db, "P004", "train")
+    api.headers["Authorization"] = "Bearer " + token
+    key = "block-key-1"
+    first = api.post("/block/1", json=sample(1), headers={"Idempotency-Key": key})
+    second = api.post("/block/1", json=sample(2), headers={"Idempotency-Key": key})
+    different = api.post("/block/1", json=sample(3),
+                          headers={"Idempotency-Key": "block-key-2"})
+    assert first.status_code == second.status_code == 200
+    assert first.json() == second.json()
+    assert different.status_code == 409
+    with transaction(db) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM blocks").fetchone()[0] == 1
+
+
 def test_next_phase_can_be_issued_once_a_renewed_link_finishes_the_phase(tmp_path):
     db = tmp_path / "study.db"
     first = issue(db, "P003", "train")
