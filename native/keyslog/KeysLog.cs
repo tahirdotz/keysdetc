@@ -79,14 +79,22 @@ internal static class KeysLog
         public int ptX, ptY;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct KBDLLHOOKSTRUCT
+    private struct RawEvent
     {
-        public uint vkCode;
-        public uint scanCode;
-        public uint flags;
-        public uint time;
-        public IntPtr dwExtraInfo;
+        public long Tick;
+        public int Vk;
+        public int Scan;
+        public int Flags;
+        public int Message;
+
+        public RawEvent(long tick, int vk, int scan, int flags, int message)
+        {
+            Tick = tick;
+            Vk = vk;
+            Scan = scan;
+            Flags = flags;
+            Message = message;
+        }
     }
 
     private static readonly string[] Special = new string[256];
@@ -98,7 +106,9 @@ internal static class KeysLog
     private static readonly StringBuilder _buf = new StringBuilder();
     private static readonly Dictionary<int, long> _studyDown = new Dictionary<int, long>();
     private static readonly List<long[]> _studyRows = new List<long[]>();
-    private static readonly ConcurrentQueue<int[]> _rawQueue = new ConcurrentQueue<int[]>();
+    private static readonly ConcurrentQueue<RawEvent> _rawQueue = new ConcurrentQueue<RawEvent>();
+    private static readonly Dictionary<string, bool> _spoolRetry = new Dictionary<string, bool>();
+    private static readonly object _spoolSync = new object();
     private static readonly int[] _studyTargets = {
         0x50, 0x4C, 0x41, 0x59, 0x20, 0x4D, 0x55, 0x53, 0x49, 0x43
     };
@@ -270,15 +280,13 @@ internal static class KeysLog
             int msg = wParam.ToInt32();
             if (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN || msg == WM_KEYUP || msg == WM_SYSKEYUP)
             {
-                KBDLLHOOKSTRUCT k =
-                    (KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(KBDLLHOOKSTRUCT));
                 try
                 {
                     long now = Stopwatch.GetTimestamp();
-                    _rawQueue.Enqueue(new int[] {
-                        (int)(now >> 32), (int)now, (int)k.vkCode, (int)k.scanCode,
-                        (int)k.flags, msg
-                    });
+                    int vk = Marshal.ReadInt32(lParam);
+                    int scan = Marshal.ReadInt32(lParam, 4);
+                    int flags = Marshal.ReadInt32(lParam, 8);
+                    _rawQueue.Enqueue(new RawEvent(now, vk, scan, flags, msg));
                 }
                 catch { }
             }
@@ -428,9 +436,15 @@ internal static class KeysLog
 
         private static void SubmitSpool(string path)
         {
+            lock (_spoolSync)
+            {
+                if (_spoolRetry.ContainsKey(path)) return;
+                _spoolRetry[path] = true;
+            }
             if (PythonRuntime.SubmitBlock(path))
             {
-                try { File.Delete(path); } catch { }
+                DeleteSpool(path);
+                FinishSpool(path);
                 return;
             }
             ThreadPool.QueueUserWorkItem(delegate(object state) {
@@ -443,13 +457,25 @@ internal static class KeysLog
             while (true)
             {
                 Thread.Sleep(30000);
-                if (!File.Exists(path)) return;
+                if (!File.Exists(path)) { FinishSpool(path); return; }
                 if (PythonRuntime.SubmitBlock(path))
                 {
-                    try { File.Delete(path); } catch { }
+                    DeleteSpool(path);
+                    FinishSpool(path);
                     return;
                 }
             }
+        }
+
+        private static void DeleteSpool(string path)
+        {
+            try { File.Delete(path); }
+            catch (Exception e) { Console.Error.WriteLine("spool delete failed: " + e.GetType().Name); }
+        }
+
+        private static void FinishSpool(string path)
+        {
+            lock (_spoolSync) { _spoolRetry.Remove(path); }
         }
 
         private static void Feed(string path)
@@ -473,18 +499,18 @@ internal static class KeysLog
         while (true)
         {
             Thread.Sleep(250);
-            int[] item;
+            RawEvent item;
             while (_rawQueue.TryDequeue(out item))
             {
-                long now = ((long)item[0] << 32) | (uint)item[1];
+                long now = item.Tick;
                 long timestampNs = (long)(now * 1000000000.0 / Stopwatch.Frequency);
-                PythonRuntime.Push(timestampNs, item[2], item[3], item[4], item[5]);
-                if (item[5] == WM_KEYDOWN || item[5] == WM_SYSKEYDOWN)
+                PythonRuntime.Push(timestampNs, item.Vk, item.Scan, item.Flags, item.Message);
+                if (item.Message == WM_KEYDOWN || item.Message == WM_SYSKEYDOWN)
                 {
-                    OnStudyDown(item[2], now, (item[4] & LLKHF_INJECTED) != 0);
-                    if (!_paused) OnKey(item[2], item[3], (uint)item[4]);
+                    OnStudyDown(item.Vk, now, (item.Flags & LLKHF_INJECTED) != 0);
+                    if (!_paused) OnKey(item.Vk, item.Scan, (uint)item.Flags);
                 }
-                else OnStudyUp(item[2], now, (item[4] & LLKHF_INJECTED) != 0);
+                else OnStudyUp(item.Vk, now, (item.Flags & LLKHF_INJECTED) != 0);
             }
             lock (_sync)
             {
@@ -563,6 +589,7 @@ internal static class KeysLog
         menu.Items.Add("Status", null, delegate { ShowStatus(); });
         menu.Items.Add("Arm block", null, delegate { _studyArmed = true; });
         menu.Items.Add("Pause / resume", null, delegate { PauseToggle(); });
+        menu.Items.Add("Delete my data", null, delegate { PythonRuntime.DeleteData(); });
         menu.Items.Add("Stop", null, delegate { Quit(); });
 
         _tray = new NotifyIcon();
