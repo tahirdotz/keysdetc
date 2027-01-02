@@ -39,6 +39,7 @@ class AgentConfig:
     study_url: str = ""
     study_token_file: str = ""
     study_ca_bundle: object = True
+    v2_database_url: str = ""
 
     @property
     def data_path(self) -> Path:

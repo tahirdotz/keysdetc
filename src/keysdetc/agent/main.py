@@ -16,6 +16,7 @@ import json
 import logging
 import logging.handlers
 import random
+import shutil
 import sys
 import threading
 import time
@@ -48,6 +49,12 @@ def _delete_everything(core, store: Store, uploader: Uploader) -> str:
         core.wipe()
     else:
         store.wipe_data()
+    data_dir = store.data_dir
+    (data_dir / "keystrokes.log").unlink(missing_ok=True)
+    for block in data_dir.glob("study-block-*.json"):
+        block.unlink(missing_ok=True)
+    for name in ("v2-reports", "study-spool"):
+        shutil.rmtree(data_dir / name, ignore_errors=True)
     store.set_meta("paused", True)
     if not uploader.enabled or not store.get_meta("device"):
         return "Your data on this PC has been deleted. Nothing had been sent to a server."
@@ -72,85 +79,8 @@ def _categories_path(cfg: AgentConfig):
 
 # ------------------------------------------------------------------ run
 def cmd_run(cfg: AgentConfig, args) -> int:
-    if not IS_WIN:
-        print("The recording agent runs on Windows only. Try: simulate / status / dump.")
-        return 2
-    import ctypes
-    from .ui import consent, tray
-    from .win.context import WinContextProvider
-    from .win.hook import KeyboardHook
-
-    mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\KeySDetcAgent")
-    if ctypes.windll.kernel32.GetLastError() == 183:      # ERROR_ALREADY_EXISTS
-        return 0
-    _setup_logging(cfg.data_path, console=False)
-    store = Store(cfg.data_path, max_rows=cfg.max_buffered_chunks)
-
-    ident = store.get_meta("identity")
-    if not ident or ident.get("consent_version") != consent.CONSENT_VERSION:
-        emp = consent.ask_consent((ident or {}).get("employee_id") or getpass.getuser())
-        if not emp:
-            return 0                                      # declined: nothing was recorded
-        store.set_meta("identity", {"employee_id": emp, "consent_version": consent.CONSENT_VERSION,
-                                    "consent_at": int(time.time())})
-
-    cat_file = _categories_path(cfg)
-    provider = WinContextProvider(Categorizer.load(cat_file), cfg.password_probe_interval_ms)
-    core = AgentCore(cfg, store, provider)
-    paused = bool(store.get_meta("paused", False))
-    core.recording = not paused
-    core.processor.paused = paused
-    core.start()
-    hook = KeyboardHook(core.push, lambda: core.recording, cfg.rehook_interval_s)
-    hook.start()
-    uploader = Uploader(cfg, store, session_id=str(uuid.uuid4()))
-    stop = threading.Event()
-    threading.Thread(target=uploader.loop, args=(stop,), name="keysdetc-upload", daemon=True).start()
-    log.info("agent started (format=%s, upload=%s)", cfg.event_format, "on" if uploader.enabled else "off")
-
-    def set_paused(p: bool) -> None:
-        core.set_paused(p)
-        store.set_meta("paused", p)
-
-    def status() -> str:
-        up = "local-only mode" if not uploader.enabled else (
-            f"last upload error: {uploader.last_error}" if uploader.last_error else "server: ok")
-        return format_status(store, core.privatizer.pending_keys()) + "\n" + up
-
-    def pause_event_loop() -> None:
-        import ctypes
-        k = ctypes.windll.kernel32
-        k.CreateEventW.restype = ctypes.c_void_p
-        k.OpenEventW.restype = ctypes.c_void_p
-        k.WaitForSingleObject.restype = ctypes.c_uint
-        k.CloseHandle.restype = ctypes.c_int
-        name = "Local\\KeySDetcAgentPause"
-        handle = k.CreateEventW(None, False, False, name)
-        if not handle:
-            handle = k.OpenEventW(0x00100000 | 0x001, False, name)
-        if handle:
-            while k.WaitForSingleObject(handle, 0xFFFFFFFF) == 0:
-                set_paused(not core.recording)
-            k.CloseHandle(handle)
-
-    threading.Thread(target=pause_event_loop, name="keysdetc-pause-event", daemon=True).start()
-
-    if args.supervisor_child:
-        while not stop.wait(1):
-            pass
-    else:
-        tray.Tray(
-            is_paused=lambda: not core.recording, set_paused=set_paused, status_text=status,
-            delete_data=lambda: _delete_everything(core, store, uploader),
-            about_text=consent.TEXT.read_text(encoding="utf-8"),
-        ).run()                                           # blocks until Exit
-
-    stop.set()
-    hook.stop()
-    core.stop()
-    store.close()
-    del mutex
-    return 0
+    from .embedded import start
+    return start(args.config)
 
 
 # ------------------------------------------------------------- diagnose
@@ -282,7 +212,6 @@ def main(argv=None) -> int:
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--config", type=Path, help="path to agent.yaml")
     p.add_argument("--data-dir", help="override data directory")
-    p.add_argument("--supervisor-child", action="store_true", help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("run")
     sub.add_parser("diagnose")

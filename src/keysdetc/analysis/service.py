@@ -7,8 +7,8 @@ import time
 from pathlib import Path
 
 
-def start(data_dir: Path) -> None:
-    database_url = os.environ.get("KEYSDETC_DATABASE_URL", "")
+def start(data_dir: Path, database_url: str = "") -> None:
+    database_url = database_url or os.environ.get("KEYSDETC_DATABASE_URL", "")
     if not database_url:
         return
     interval = float(os.environ.get("KEYSDETC_V2_INTERVAL_MINUTES", "60"))
