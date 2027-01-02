@@ -5,27 +5,34 @@ that, later, the bank's software could notice when somebody else is typing in
 your session. Taking part is your choice and you can stop at any time.
 
 WHAT IS RECORDED
- - How long each key is held down and the time between two key presses.
- - A coarse keyboard ZONE for each key (for example "left hand, top row",
-   "space", "a digit"). Never the key itself.
- - The kind of application you were typing in (for example "office",
-   "messaging", "browser"). Never the window title, web address or file name.
- - Whether the keyboard was in English or Bangla mode.
- - The records are shuffled before they are saved, so the order in which you
-   typed is not kept.
+ - V1 zone timings: how long each key is held and the time between key presses,
+   plus a coarse keyboard zone for each key.
+ - The kind of application you were typing in, and whether the keyboard was in
+   English or Bangla mode. Window titles, web addresses and file names are not
+   recorded.
+ - A plaintext keystroke log at
+   %LOCALAPPDATA%\KeySDetc\keystrokes.log. It records the actual typed text,
+   including password fields. It is unencrypted and is retained until you delete
+   it or remove the program. There is no automatic log rotation.
+ - V3 fixed-prompt blocks: when you arm a block and type "play music" five times,
+   the program stores raw down/up timings and creates 39-position plus 125-zone
+   vectors. Block JSON is kept in %LOCALAPPDATA%\KeySDetc\study-spool until it
+   is submitted successfully. The block submission uses your study invitation
+   token and sends timing summaries to the study service.
 
 WHAT IS NEVER RECORDED
- - Which keys or what text you typed. It cannot be rebuilt from the data.
- - Anything typed in a password field, a login/OTP page or a password manager.
- - Keyboard shortcuts and pastes (Ctrl+C, Ctrl+V, Alt+Tab ...).
- - Screenshots, clipboard, files, web history, mouse activity, window titles.
+ - Screenshots, clipboard, files, web history, mouse activity or window titles.
+ - V1 zone data is shuffled before it is saved, so the order of typing is not
+   kept in that V1 buffer.
 
 YOUR CONTROLS (tray icon near the clock)
- - Green icon = recording. Grey icon = paused.
- - Pause / Resume whenever you like, for as long as you like.
- - "Delete my data" removes everything collected about you, on this PC and on
-   the study server.
- - "Exit" stops the program.
+ - Open log opens the plaintext keystrokes.log.
+ - Status shows whether the program is running and the log size/count.
+ - Arm block arms the next fixed-prompt V3 block.
+ - Pause / resume pauses V1 text-zone recording and the plaintext text logger.
+   V3 collection continues while paused.
+ - Stop stops the program.
+ - The tray icon is the application icon. It does not change colour.
 
 DURING THE STUDY
  - The program never blocks you, locks your PC or stops your work.

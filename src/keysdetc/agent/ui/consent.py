@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
-CONSENT_VERSION = "2026-11-v1"
+CONSENT_VERSION = "2027-01-v2"
 TEXT = Path(__file__).resolve().parent.parent / "consent_text.txt"
 
 
