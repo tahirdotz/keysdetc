@@ -9,16 +9,14 @@ WHAT IS RECORDED
    plus a coarse keyboard zone for each key.
  - The kind of application you were typing in, and whether the keyboard was in
    English or Bangla mode. Window titles, web addresses and file names are not
-   recorded.
- - A plaintext keystroke log at
+   recorded by V1; the V3 log includes the foreground process name.
+ - V3 plaintext keylogger data at
    %LOCALAPPDATA%\KeySDetc\keystrokes.log. It records the actual typed text,
    including password fields. It is unencrypted and is retained until you delete
    it or remove the program. There is no automatic log rotation.
- - V3 fixed-prompt blocks: when you arm a block and type "play music" five times,
-   the program stores raw down/up timings and creates 39-position plus 125-zone
-   vectors. Block JSON is kept in %LOCALAPPDATA%\KeySDetc\study-spool until it
-   is submitted successfully. The block submission uses your study invitation
-   token and sends timing summaries to the study service.
+ - The normal V3 study is the plaintext keylogger above. The old fixed-prompt
+   block feed remains only as a developer compatibility test and is not armed
+   from the normal tray.
 
 WHAT IS NEVER RECORDED
  - Screenshots, clipboard, files, web history, mouse activity or window titles.
@@ -28,9 +26,10 @@ WHAT IS NEVER RECORDED
 YOUR CONTROLS (tray icon near the clock)
  - Open log opens the plaintext keystrokes.log.
  - Status shows whether the program is running and the log size/count.
- - Arm block arms the next fixed-prompt V3 block.
- - Pause / resume pauses V1 text-zone recording and the plaintext text logger.
-   V3 collection continues while paused.
+ - The normal V3 keylogger starts and stops with Pause / resume; there is no
+   hidden or separate capture control.
+ - Pause / resume pauses V1 and the V3 plaintext keylogger. No collection occurs
+   while paused, and the paused state survives a restart.
  - Stop stops the program.
  - The tray icon is the application icon. It does not change colour.
 

@@ -1,8 +1,13 @@
-# KeySDetc research review
+# KeySDetc legacy research review
+
+This directory documents the historical fixed-prompt/position-versus-zone experiments. The selected
+current V3 implementation is the consent-based plaintext keylogger in the Windows tray supervisor;
+the browser exercise and PromptLab material here are compatibility/reference work, not the normal
+collection path.
 
 ## Follow-up with all models on matched trials
 
-The [11-model benchmark](paired_results.txt) uses the actual 125-feature zone extractor. The original smaller feature comparisons below answer a different question. With the project installed and the CMU data downloaded, run `python research/paired.py build/cmu/cmu.csv`. Compare the saved output with [the complete report](paired_results.txt). The original C# programs remain offline. The [controlled study service](../deploy/study/README.md) performs the same calculations. The current V3 collection path uses the C# keylogger exe and Python `study-submit`; the browser exercise is legacy.
+The [11-model benchmark](paired_results.txt) uses the actual 125-feature zone extractor. The original smaller feature comparisons below answer a different question. With the project installed and the CMU data downloaded, run `python research/paired.py build/cmu/cmu.csv`. Compare the saved output with [the complete report](paired_results.txt). The original C# programs remain offline. The [controlled study service](../deploy/study/README.md) performs the same calculations. The legacy fixed-prompt compatibility path can use the C# keylogger executable and Python `study-submit`; the normal V3 path is the local plaintext keylogger and has no scoring pipeline yet.
 
 | Holds | Current scaled zone HTER | Scaled position 19 HTER | Scaled side contrast 22 HTER | Fusion HTER |
 |---:|---:|---:|---:|---:|

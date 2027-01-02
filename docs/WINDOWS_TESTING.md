@@ -7,10 +7,14 @@ None of these tests read your keyboard, install the agent or send anything off t
 |---|---|---|
 | **V1** | The workstation agent records **shuffled keyboard-zone timings**. The server scores them with **scaled Manhattan distance**. | `src/keysdetc/agent`, `server`, `common/manhattan.py` (`ManhattanModel`) |
 | **V2** | The same zone data, scored with **log-scaled Manhattan**: each feature's scaled distance becomes `log(1 + d)` before averaging. Scoring only, so no workstation update. | `common/manhattan.py` (`LogManhattanModel`), `keysdetc-analyze compare` |
-| **V3** | A separate, voluntary **fixed-phrase study** ("play music" typed five times per block) that scores every block with **11 models**: zones, individual positions, richer timings, side contrasts and fusion. It also includes the public CMU benchmark and the C# PromptLab. | `src/keysdetc/study`, `research/`, `deploy/study` |
+| **V3** | The normal, voluntary **plaintext keylogger** in the visible C# supervisor. It writes the translated text and foreground process name to the local `keystrokes.log`; it is not uploaded by V1. | `native/keyslog/KeysLog.cs`, `packaging/`, consent text |
+
+The fixed-prompt service, browser pages, PromptLab and CMU scripts remain legacy research
+compatibility code. They are not the normal V3 collection path.
 
 In `individual-keys.html` and `docs/v2-volunteer-preview.html`, "V1" and "V2" instead mean
-*zones* versus *individual keys*. That demo page is the forerunner of V3's position models.
+*zones* versus *individual keys*. That demo page is a legacy fixed-prompt reference, not the
+current V3 keylogger.
 
 ## 1. Install once
 
@@ -18,8 +22,7 @@ In `individual-keys.html` and `docs/v2-volunteer-preview.html`, "V1" and "V2" in
 |---|---|---|
 | Python 3.11 (3.12/3.13 also work) | everything | [python.org](https://www.python.org/downloads/windows/) with "Add to PATH" ticked, or `uv python install 3.11` |
 | Node.js 20+ | two page tests | [nodejs.org](https://nodejs.org) |
-| Google Chrome | V3 browser parity check | usual install |
-| .NET Framework C# compiler | V3 PromptLab | already in Windows: `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe` |
+| .NET Framework C# compiler | build the supervisor and legacy C# tests | already in Windows: `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe` |
 | Docker Desktop | only the PostgreSQL server deployment | [docker.com](https://www.docker.com/products/docker-desktop/) (none of the tests below need it) |
 
 ## 2. Run every test with one command
@@ -33,14 +36,15 @@ below and prints a PASS/FAIL table. Logs go to `build\windows-test\<time>\`.
 
 | Step | Version | What it proves |
 |---|---|---|
-| Python test suite | all | 194 tests: agent pipeline and privacy, server API and migrations, features, analysis, V3 study service |
-| Node tests | V3's forerunner | The two volunteer pages compute zone and key scores correctly |
+| Python test suite | all | agent pipeline and privacy, server API and migrations, features, analysis and legacy study service |
+| Node tests | legacy pages | The two volunteer pages compute their reference scores correctly |
 | `scripts\windows_smoke.py` | V1 | DPAPI, encrypted buffer, foreground/password probe and the low-level keyboard hook. It injects F24 and counts only that key. |
 | `scripts\e2e_v1_v2.py` | V1, V2 | Six synthetic typists over five days: real agent pipeline → live local server (SQLite) → `takeover`, `summary`, `baseline`, `compare`, then "Delete my data" |
-| `research\test_cmu_study.py` | V3 | C# scorer matches an independent Python implementation |
-| PromptLab build and tests | V3 | The C# exercise compiles and passes its logic tests |
-| `keysdetc-keys.exe --feed` + Python `read_block` | V3 | C# feed block JSON converts to Python zones/positions without a browser |
-| `-Cmu` switch | V3 | The public benchmark, once `build\cmu\cmu.csv` exists (section 5) |
+| `research\test_cmu_study.py` | legacy | C# scorer matches an independent Python implementation |
+| PromptLab build and tests | legacy | The old fixed-prompt C# exercise compiles and passes its logic tests |
+| `keysdetc-keys.exe --feed` + Python `read_block` | legacy | The old feed block remains deterministic without a browser |
+| installed supervisor checklist | V3 | Consent, local plaintext log, pause/resume, delete, restart and tray lifecycle |
+| `-Cmu` switch | legacy | The public benchmark, once `build\cmu\cmu.csv` exists (section 5) |
 
 ## 3. Results on this PC (1 January 2027)
 
@@ -51,10 +55,10 @@ Windows 10 Pro 19045, Python 3.11.17, Node 24, Chrome, branch `claude/project-se
 | Python tests | 194 passed (176 before this branch + 18 new) |
 | Node tests | 2 passed |
 | Windows layer smoke test | 11/11. First run of the agent's Windows code on Windows. Hook callback averages 12 µs with a 26 µs maximum; Windows drops a hook at about 300 ms. |
-| PyInstaller build (`packaging\build.ps1`) | `dist\KeySDetc\keysdetc-agent.exe` and `keysdetc-agentc.exe` built, and `simulate`/`dump` work from the frozen exe |
+| Embedded build (`packaging\build.ps1`) | `dist\KeySDetc\keysdetc-keys.exe` plus `python-runtime\` are built; no PyInstaller agent executables are produced |
 | V1/V2 end to end | below |
-| V3 parity tests, PromptLab, keylogger feed | all passed |
-| V3 CMU benchmark | Reproduced exactly. The dataset matched the expected SHA-256. All three outputs (`cmu_study.py`, `--rich`, `paired.py`) are identical to `research\cmu_results.txt`, `cmu_rich_results.txt` and `paired_results.txt`. 8-20 s each. |
+| Legacy parity tests, PromptLab, feed | compatibility checks; not the normal V3 experiment |
+| V3 keylogger | requires the manual installed-supervisor checklist below |
 
 End-to-end run on synthetic typists (`scripts\e2e_v1_v2.py`, seed 7). **These are not research
 results**: simulated people differ only in average speed, so they are far easier to tell apart
@@ -69,7 +73,8 @@ than real people. The run checks that every step works and that V1 and V2 see th
 The recorded impostor session (SIM2 typing on SIM1's laptop) was caught at every window size
 after 1,050 to 1,400 keystrokes. "Delete my data" left 0 keys on the server.
 
-V3 on the public CMU data (51 typists; enrol on sessions 1-4, calibrate on 5-6, test on 7-8).
+Legacy fixed-prompt results on the public CMU data (51 typists; enrol on sessions 1-4, calibrate on
+5-6, test on 7-8).
 HTER is held-out half total error; lower is better. Full tables are in `research\paired_results.txt`.
 
 | Holds per window | zones (V1 method) | zones_log (V2 method) | compact19 (positions) | sides22 | fusion |
@@ -102,15 +107,29 @@ $env:KEYSDETC_ADMIN_KEY = "a-long-local-admin-key"
 
 With Docker Desktop running, `docker compose up -d --build` starts the PostgreSQL version from the README.
 
-**V1 agent on your own typing.** This is opt-in and local only. Leave `server_url` empty in `agent.yaml`.
-`diagnose` stores nothing. The tray agent records shuffled zone timings of *your* typing into
-`%LOCALAPPDATA%\KeySDetc` until you pause it, exit or choose "Delete my data".
+**Installed supervisor on your own typing.** This is opt-in and local only. Leave `server_url` empty
+in `agent.yaml`. `diagnose` stores nothing. Build first, then start the single tray process:
 
 ```powershell
 .\.venv-win\Scripts\python -m keysdetc.agent diagnose
-.\.venv-win\Scripts\python -m keysdetc.agent
-.\.venv-win\Scripts\python -m keysdetc.agent dump
+.\packaging\build.ps1
+Start-Process .\dist\KeySDetc\keysdetc-keys.exe -ArgumentList '--supervisor'
+.\dist\KeySDetc\keysdetc-keys.exe --status
 ```
+
+The consent window must be accepted before collection starts. V1 stores shuffled zone timings in
+`%LOCALAPPDATA%\KeySDetc\buffer.db`; V3 writes the explicitly disclosed plaintext log to
+`%LOCALAPPDATA%\KeySDetc\keystrokes.log`.
+
+Test the tray in this order:
+
+1. Accept consent and type a harmless sentence in Notepad. Confirm the V3 log contains it and that
+   V1 counters/buffer activity change.
+2. Choose **Pause / resume**. Type again and confirm neither V1 nor the V3 log changes. Resume.
+3. Stop and restart the supervisor. Confirm a paused state remains paused.
+4. Choose **Delete my data** and confirm. Verify the plaintext log, V1 outbox, V2 reports and study
+   spool are gone, and that the process remains paused.
+5. Configure `server_url` only for an approved local test server and verify retry/offline behavior.
 
 **V2** needs a database with real or simulated typing:
 
@@ -119,7 +138,7 @@ $env:KEYSDETC_DATABASE_URL = "sqlite:///build/e2e/server.db"
 .\.venv-win\Scripts\keysdetc-analyze compare --out build\comparisons
 ```
 
-**V3 study service on this PC:**
+**Legacy fixed-prompt study service on this PC (optional):**
 
 ```powershell
 .\.venv-win\Scripts\python -m keysdetc.study --db build\study.db invite P001 train
@@ -129,7 +148,7 @@ $env:KEYSDETC_DATABASE_URL = "sqlite:///build/e2e/server.db"
 Open `http://127.0.0.1:8765` followed by the printed `/#...` path. After ten blocks, issue
 `calibrate`, then `genuine`, then `impostor`. Get results with `report` and `summary`.
 
-## 5. V3 public benchmark
+## 5. Legacy fixed-prompt public benchmark
 
 The benchmark uses the CMU keystroke dataset (Killourhy and Maxion, 2009), about 4.5 MB of CSV.
 The scripts check its SHA-256 before use.
@@ -149,4 +168,4 @@ Compare the output with `research\cmu_results.txt`, `cmu_rich_results.txt` and `
 | Only Python 3.12/3.13 installed | `uv python install 3.11`, then `uv venv --seed --python 3.11 .venv-win` |
 | `packaging\build.ps1` fails with "No module named pip" | The venv came from `uv venv` without `--seed`. Run `uv pip install --python .venv-win\Scripts\python.exe pip`. |
 | `docker compose` cannot reach the engine | Start Docker Desktop first. None of the tests need Docker. |
-| Windows Defender or SmartScreen warns about `keysdetc-agent.exe` | Expected for an unsigned program with a global keyboard hook. Sign it (`build.ps1 -CertThumbprint`) and have IT allow-list the hash. See `docs\METHODS_AND_RESEARCH.md` §7. |
+| Windows Defender or SmartScreen warns about `keysdetc-keys.exe` | Expected for an unsigned program with a global keyboard hook. Sign it (`build.ps1 -CertThumbprint`) and have IT allow-list the hash. See `docs\METHODS_AND_RESEARCH.md` §7. |

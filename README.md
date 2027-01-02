@@ -1,8 +1,9 @@
 # KeySDetc
 
 App-agnostic keystroke-dynamics authentication, proof of concept.
-A Windows tray agent passively learns each consenting employee's typing rhythm in
-every application and a scoring service flags when someone else is typing in their session.
+A visible Windows tray supervisor runs three study paths for one consenting user:
+privacy-preserving V1 zone timings, the V2 scoring comparison, and the explicitly disclosed
+V3 plaintext keylogger.
 
 ## Run the tests and simulation on GitHub
 
@@ -54,9 +55,10 @@ under `simulation/` inside the restore directory.
 powershell -ExecutionPolicy Bypass -File scripts\test-windows.ps1
 ```
 
-This runs every test, a Windows-layer smoke test, a V1/V2 end-to-end run on synthetic typists and
-the V3 checks, without reading your keyboard. V3 collection uses the C# keylogger
-exe, not the browser exercise. See [docs/WINDOWS_TESTING.md](docs/WINDOWS_TESTING.md)
+This runs every automated test, a Windows-layer smoke test, a V1/V2 end-to-end run on synthetic
+typists and legacy fixed-prompt compatibility checks, without reading your keyboard. The normal
+V3 path is the visible C# keylogger in the supervisor; the browser exercise and fixed-prompt code
+are retained only as legacy research references. See [docs/WINDOWS_TESTING.md](docs/WINDOWS_TESTING.md)
 for setup, results and manual steps. [docs/METHODS_AND_RESEARCH.md](docs/METHODS_AND_RESEARCH.md)
 explains every technique in plain language, with related papers, improvements, novelty, and
 policy and security findings.
@@ -65,14 +67,19 @@ policy and security findings.
 
 | Phase | What | State |
 |---|---|---|
-| 1 | Windows agent (capture, privacy filters, encrypted buffer, upload client) | done; hook, DPAPI, UI Automation and the PyInstaller build smoke-tested on Windows 10 ([WINDOWS_TESTING.md](docs/WINDOWS_TESTING.md)); tray and consent UI not yet tried on a volunteer laptop |
+| 1 | Windows supervisor (hook, consent, tray, V1 capture, V3 keylogger, encrypted buffer, upload client) | implemented as one `keysdetc-keys.exe` process with embedded CPython; real tray/restart/delete acceptance test remains |
 | 2 | Server (FastAPI + PostgreSQL, Alembic, OpenAPI, Docker) | done, tested on PostgreSQL 16 in Docker; scoring endpoints return "unknown" until phase 4 |
 | 3 | Feature extraction + Manhattan baseline, [`FEATURES.md`](docs/FEATURES.md), golden file | done; run on pilot data, see below |
-| 4 | Main model (per-user RF/LightGBM), attribution, ONNX + Java example | next |
-| 5 | Evaluation report | |
+| 4 | Main model (per-user RF/LightGBM), attribution, ONNX + Java example | next; the server currently uses `NullScorer` |
+| 5 | Common V1/V2/V3 evaluation report | next; V3 uses a different data regime and cannot be compared by raw EER alone |
 | 6 | Dashboard + live demo mode | |
 
-## Architecture (phase 1)
+## Architecture (current Windows build)
+
+The installed application is one C# process: `keysdetc-keys.exe`. It owns the Windows hook and
+tray, writes the V3 plaintext keylogger, and loads the shipped `python-runtime` in-process through
+the CPython C API. There is no Python child process and no PyInstaller agent in the current build.
+The processing stages shown below are the embedded Python V1 path.
 
 ```
  WH_KEYBOARD_LL hook thread          worker thread                              uploader thread
@@ -90,8 +97,10 @@ policy and security findings.
                                                                                  (uploader.py, retry)
 ```
 
-Key identities (virtual-key / scan code) exist only in the queue and inside
-`KeystrokeProcessor`. Nothing downstream of it ever sees them.
+For V1, key identities exist only inside the queue and `KeystrokeProcessor`; the V1 buffer stores
+only shuffled zones and timings. V3 is intentionally different: after consent, the native host
+writes translated text and a foreground process name to the local plaintext log. V3 is not uploaded
+by the V1 uploader.
 
 ## What is stored
 
@@ -119,16 +128,20 @@ side-by-side accuracy comparison only. Do not use it with real staff.
 
 Reproduce the numbers: `keysdetc-agent zone-leak <wordlist.txt>`.
 
-## Never recorded
+## V1 privacy boundary and V3 exception
 
 | What | How |
 |---|---|
-| Key identities, text | zone mapping + shuffled digraph bag |
-| Password fields | UI Automation `IsPassword` on the focused element, re-checked every 250 ms and after Tab/Enter; a hit discards the whole open burst; "cannot tell" also discards (`unknown_password_policy`) |
+| V1 key identities, text | zone mapping + shuffled digraph bag |
+| V1 password-field timings | UI Automation `IsPassword` on the focused element, re-checked every 250 ms and after Tab/Enter; a hit discards the whole open burst; "cannot tell" also discards (`unknown_password_policy`) |
 | Login/OTP pages, password managers, RDP | `sensitive_title_regex` and `excluded_processes` in `categories.yaml` |
 | Shortcuts and pastes | any key while Ctrl/Alt/Win is held, and Shift+Insert; Ctrl/Alt/Win themselves are never recorded |
 | Synthetic input | injected events are dropped (only counted, to detect Avro/Bijoy Bangla mode) |
-| Window titles, process names | used in memory to pick a category, then discarded |
+| V1 window titles and process names | used in memory to pick a category, then discarded; V3 separately logs the foreground process name |
+
+V3 deliberately records the actual translated keystrokes, including password fields, in the local
+plaintext log. It is a separate, higher-risk study path and is disclosed in the consent window.
+The log is local-only, has no automatic rotation, and is removed by **Delete my data** or uninstall.
 
 ## Develop and test (any OS)
 
@@ -142,18 +155,17 @@ node --test tests/typing-exercises.test.cjs
 
 ## Compare V1 and V2 without a Windows update
 
-The [paired volunteer study](deploy/study/README.md) is a separate HTTPS service.
-It runs 11 comparisons per completed test block and exports trial and group CSV
-reports. See the [public benchmark](research/paired_results.txt) and the
-[updated manuscript](paper/main.pdf). Type only the displayed exercise. The
-existing tray process does not participate in this protocol.
+The [paired volunteer study](deploy/study/README.md) and its browser exercise are legacy research
+references. They run 11 comparisons per fixed-prompt block, but they are not the normal V3 path.
+The current V3 path is the local plaintext keylogger in the supervisor.
 
-For the separate fixed-prompt study comparing individual positions and zones,
-see the [C# and Python experiment, results and manuscript review](research/README.md).
+For the legacy fixed-prompt study comparing individual positions and zones, see the
+[C# and Python experiment, results and manuscript review](research/README.md). It is not the
+selected V3 keylogger path.
 
-The optional analysis command reads the existing shuffled zone timings. It does
-not collect individual keys or change the Windows app. Use an authorized study
-database with read-only access. With `KEYSDETC_DATABASE_URL` set, run once with
+The optional analysis command reads the existing shuffled V1 zone timings. It does
+not read the V3 plaintext log, collect individual keys, or change the Windows app. Use an authorized
+study database with read-only access. With `KEYSDETC_DATABASE_URL` set, run once with
 
 ```sh
 keysdetc-analyze compare --out comparisons
@@ -183,13 +195,14 @@ py -3.11 -m venv .venv-win
 .\.venv-win\Scripts\pip install -e ".[agent,dev]"
 .\.venv-win\Scripts\pytest -q
 .\.venv-win\Scripts\python -m keysdetc.agent diagnose   # stores nothing; verify hook, categories, password detection
-.\.venv-win\Scripts\python -m keysdetc.agent            # consent window, then tray icon
-.\.venv-win\Scripts\python -m keysdetc.agent status
-.\.venv-win\Scripts\python -m keysdetc.agent dump
+Start-Process .\dist\KeySDetc\keysdetc-keys.exe -ArgumentList '--supervisor'
+.\dist\KeySDetc\keysdetc-keys.exe --status
+.\dist\KeySDetc\keysdetc-keys.exe --stop
 ```
 
 Build the exe: `.\packaging\build.ps1 [-CertThumbprint <sha1>]` → `dist\KeySDetc\`
-(`keysdetc-agent.exe` tray, `keysdetc-agentc.exe` console, `install.ps1`, `uninstall.ps1`).
+(`keysdetc-keys.exe`, `python-runtime\`, `install.ps1`, `uninstall.ps1`). The C# executable is
+the tray, hook, V3 keylogger, and embedded-Python supervisor in one process.
 
 Configuration: copy `agent.example.yaml` to `agent.yaml` beside the exe. With `server_url`
 empty the agent runs local-only. Edit `categories.yaml` beside the exe to change app rules
@@ -302,7 +315,7 @@ tests/server/                     API tests incl. real agent -> live server
 src/keysdetc/analysis/            dataset loading, CLI, golden-file builder  (offline only)
 tests/analysis/                   features, golden file, Manhattan baseline
 docs/FEATURES.md                  the feature contract
-packaging/                        PyInstaller spec, build/sign, install, uninstall
+packaging/                        embedded-runtime build/sign, install, uninstall; legacy PyInstaller spec
 Dockerfile, docker-compose.yml    server + PostgreSQL
 openapi.yaml                      API contract for the Java side
 ```

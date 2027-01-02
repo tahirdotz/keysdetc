@@ -11,14 +11,16 @@ There are **three kinds of computers** in this project.
 
 | Name | Which computer | What it does | What you install |
 |---|---|---|---|
-| **The server** | **The company server `172.17.231.72`** (account `hr`) | Collects and stores everything. Later it also learns the typing styles and gives the results. | **Already done.** It is installed in the folder `~/keysdetc` on that server. Your Mac is only used to log in to it. |
+| **The server** | **The company server `172.17.231.72`** (account `hr`) | Collects the uploaded V1 timing/zone data and later learns the typing styles. The selected V3 plaintext log remains on the consenting Windows PC. | **Already done.** It is installed in the folder `~/keysdetc` on that server. Your Mac is only used to log in to it. |
 | **The builder** | **One Windows PC** (yours, or a coworker's), needed for about 30 minutes, **once** | Makes the installer. A Windows program can only be made on Windows. | Python 3.11 |
-| **The agents** | **Each person's Windows laptop** | Quietly measures typing rhythm and sends it to the server. | **Nothing in advance.** They just unzip one folder and run one file. |
+| **The agent** | **Each person's Windows laptop** | One visible tray supervisor measures V1 typing rhythm, optionally sends V1 data to the server, and writes the selected V3 plaintext log locally. | **Nothing in advance.** They just unzip one folder and run one file. |
 
 So you set up the server once, build the installer once, and then give the same zip file to every person.
 
-**What the program records:** how long each key is held and the time between keys, plus a rough keyboard area
-(for example "left hand, top row"). It never records which key or what text. It skips password boxes and shortcuts.
+**What the program records:** V1 records how long each key is held and the time between keys, plus a
+rough keyboard area. The selected V3 experiment also records translated text and the foreground
+process name in a local plaintext log, including password fields. The consent window explains this
+separately; V1 still skips password boxes and shortcuts.
 
 **Which words mean what:**
 - **Terminal** (Mac) and **PowerShell** (Windows): black or white windows where you type a command and press Enter.
@@ -30,8 +32,8 @@ So you set up the server once, build the installer once, and then give the same 
 
 | Ready | Not ready yet |
 |---|---|
-| The recording program, the server and the database, the safety filters, "Delete my data", install and uninstall scripts. All tested with simulated typing, and the server is **installed and tested on the company server**. | The Windows parts (keyboard hook, password detection, tray icon, consent window, building the .exe) have **never been run on a real Windows PC**. That is why Part 4 (a one-person test) is required. |
-| | The learning and scoring (Phases 3 to 5), the dashboard and the live demo (Phase 6). **Data collection does not need them**, so you can start collecting now and I build them while the 7 to 10 days run. |
+| The recording program, server/database, safety filters, embedded build, delete path and install/uninstall scripts. Automated Windows-layer and synthetic-feed checks pass. | A manual installed-supervisor acceptance test (keyboard hook, consent, tray, pause/delete/restart and real server retry) is still required before any volunteer use. |
+| | The live model/scoring integration (Phase 4), common V1/V2/V3 report (Phase 5), dashboard and live demo (Phase 6). **Data collection does not need them**, but V3 plaintext logs require the separate consent described above. |
 | | A printed consent form. The program shows its own consent screen, but you should also get a signed paper or message from each person. Ask me and I will write one. |
 
 ---
@@ -171,15 +173,16 @@ top of the File Explorer window, type `powershell` and press Enter.
 powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 ```
 This takes **5 to 15 minutes**. A lot of text scrolls by. That is normal. When it finishes you should see
-`Done: dist\KeySDetc`. A little earlier it should say `Included agent.yaml + cert.pem for the company server.`
+`Done: dist\KeySDetc`. The build creates one `keysdetc-keys.exe` supervisor and a `python-runtime`
+folder. It includes `agent.yaml` and `cert.pem` only when the optional deployment files exist.
 - If Windows Defender deletes files during the build, see Part 9, "Defender removed something".
 - If it says `self-test failed`, take a photo or copy of the last 30 lines and send it to me. Do **not** use `-SkipTests` unless I say so.
 
 ### Step 3.6 Check the package
-Open the new folder `dist\KeySDetc`. You should see `agent.yaml` and `cert.pem` in it (the build put them there).
-Open `agent.yaml` with Notepad (right-click > Open with > Notepad). The second line should be
-`server_url: "https://172.17.231.72:8450"`. Do not change anything. Close it.
-(The `enrollment_code` line is filled in later, separately on each laptop.)
+Open the new folder `dist\KeySDetc`. You should see `keysdetc-keys.exe`, `python-runtime`,
+`agent.example.yaml`, `categories.yaml`, and the installer scripts. If `agent.yaml` and `cert.pem`
+are present, inspect them and fill the enrollment code separately on each laptop. Otherwise copy
+`agent.example.yaml` to `agent.yaml` and leave `server_url` empty for a local-only run.
 
 ### Step 3.7 Make the zip
 Right-click the `KeySDetc` folder inside `dist` > **Send to > Compressed (zipped) folder**. Rename it `KeySDetc-agent.zip`.
@@ -221,19 +224,22 @@ Then **double-click `install.cmd`**. A black window runs for a few seconds, then
 - If Windows shows a blue **"Windows protected your PC"** window: click **More info** then **Run anyway**.
 - A window titled **KeySDetc - consent** opens. Read it. In "Your employee ID" **type this person's code (like `P1`), exactly as you typed it after `invite`**, tick the box, and click **I agree**.
   (The box starts with the Windows user name. Replace it so no real name goes to the server.)
-- A small **green icon** appears near the clock (click the little arrow `^` if you do not see it). Green means recording.
+- A visible KeySDetc application icon appears near the clock (click the little arrow `^` if you do
+  not see it). Its tooltip/menu reports whether collection is paused; the icon itself is not color-coded.
 
 ### Step 4.4 Check the checks (what to look for)
 Open **PowerShell** in `%LOCALAPPDATA%\Programs\KeySDetc` and run:
 ```powershell
-.\keysdetc-agentc.exe diagnose
+.\keysdetc-keys.exe --status
 ```
-It prints one line every second and **stores nothing**. Leave it open, and:
+For the detailed diagnostic probe, run `python -m keysdetc.agent diagnose` from the source
+environment. It is not shipped as a separate console executable by the current embedded build. The
+installed supervisor has already shown the consent window and is now running the V1/V3 paths.
 1. Click into **Notepad**, **Word/Excel**, **VS Code** (if you have it), **Chrome** on a normal website, **Chrome** on `chatgpt.com` or `claude.ai`, and type a few words in each. Watch the `category` column change (`office`, `code_db`, `ai_chat`, `browser_other` ...).
 2. Click into a **password box** (for example a website login page) and look at the line: `password` should say **YES** (or the window should be marked `excl True`). If it says `no` for a real password box, **stop and tell me**. This is the most important check.
 3. If someone uses **Bangla** (Avro or Bijoy), type some and see whether the `bn` number goes up.
 4. Look at the right-most columns `cb avg us` and `cb max us`. Numbers in the hundreds or low thousands are fine. If `cb max` is above about 50000 (50 milliseconds) tell me.
-5. Press `Ctrl + C` to stop.
+5. Right-click the tray icon and choose **Stop** when finished.
 
 **Copy the lines you saw (or take a photo) and send them to me.** I need them to fix anything that does not work.
 
@@ -241,9 +247,10 @@ It prints one line every second and **stores nothing**. Leave it open, and:
 Work normally in at least **5 different programs** that include **at least 4 of** office, code/database, AI chat website, messaging, other browser.
 Then check:
 ```powershell
-.\keysdetc-agentc.exe status
+.\keysdetc-keys.exe --status
 ```
-You should see numbers of keys per category.
+You should see the plaintext V3 log size and line count. V1 counters are available from the source
+environment with `python -m keysdetc.agent status`.
 
 ### Step 4.6 Check the server received it (wait 3 to 5 minutes)
 Log in to the server (Step 2.1) and run:
@@ -254,12 +261,14 @@ You should see the person (for example `P1`) with `total` going up and a `last d
 (The times are shown in UTC. Dhaka is UTC + 6 hours.)
 
 ### Step 4.7 Test the buttons
-- Tray icon > **Pause**: the icon turns grey. Type something. `status` should not change. Click **Resume**.
+- Tray icon > **Pause / resume**: both V1 and the V3 plaintext log stop changing. Resume afterwards.
 - Tray icon > **What is collected?** shows the consent text.
-- Tray icon > **Delete my data...** > Yes. Then check Step 4.6 again: `total` should be 0, or `P1` is no longer listed. (Recording stays paused; click **Resume**.)
+- Tray icon > **Delete my data...** > Yes. The local log, V1 buffer, V2 reports and study spool are
+  removed; recording remains paused. If a server is configured, verify the server copy is deleted too.
 
 ### Step 4.8 Restart test
-Restart the laptop. After you log in, the green icon should come back by itself.
+Restart the laptop. After you log in, the KeySDetc application icon should come back by itself and a
+previously paused state should remain paused.
 
 If everything above is right, go to Part 5. If something was wrong, send me what you saw. I fix the program, you rebuild (Part 3.4 to 3.7), and you test again.
 
@@ -271,10 +280,12 @@ Do this after Part 4 worked on one laptop. Each person needs about 10 minutes. S
 
 ### Step 5.1 Tell them what it is (2 minutes)
 - It is a **test of a typing-rhythm idea**. It is voluntary. They can say no, pause, or quit at any time.
-- It records **timings and keyboard areas only**, not which keys or what they type. It skips password boxes and shortcuts.
+- V1 records shuffled timings and keyboard areas. V3 separately records the actual translated text
+  and foreground process name in a local plaintext log, including password fields. This is the
+  keylogger experiment and must be explained before consent.
 - Their data is used only for this test and is **deleted at the end** (say the date).
 - They do **nothing special**. They just work normally. It works in every program.
-- If somebody else uses their laptop, they **Pause** first (otherwise the test learns the wrong person).
+- If somebody else uses their laptop, they **Pause** first (otherwise both V1 and V3 learn the wrong person).
 
 ### Step 5.2 Prepare three things for each person
 1. `KeySDetc-agent.zip` (from Step 3.7)
@@ -308,7 +319,8 @@ Then:
 1. If Windows says **"Windows protected your PC"**: **More info** > **Run anyway**.
 2. The **KeySDetc - consent** window opens. In "Your employee ID", **delete what is there and type their code** (like `P2`).
    Tick the box and click **I agree**.
-3. A **green icon** appears near the clock (click the little `^` if you do not see it). Done.
+3. A visible KeySDetc application icon appears near the clock (click the little `^` if you do not
+   see it). The tooltip/menu reports the state; the icon is not color-coded.
 
 ### Step 5.5 Check that the server sees them (5 minutes later)
 Let them type a little (an email, a chat message). Wait 5 minutes. Then on the server (Step 2.1):
@@ -318,7 +330,7 @@ Let them type a little (an email, a chat message). Wait 5 minutes. Then on the s
 Their code (like `P2`) should be listed, with `keys today` above 0. If they are not listed, see Part 9.
 
 ### Step 5.6 What to tell them before you leave
-- **Pause** (right-click the green icon) whenever they want privacy or someone else uses the laptop. **Resume** to continue.
+- **Pause / resume** (right-click the KeySDetc icon) whenever they want privacy or someone else uses the laptop.
 - **Delete my data** (right-click the icon) removes everything about them.
 - Connect to the **office Wi-Fi at least once a day**, so the data can be sent.
 
@@ -348,7 +360,7 @@ Look at:
 |---|---|---|
 | `READY` | `YES`. It turns YES by itself when the person has **at least 5000 keys AND typed on at least 3 different days**. The numbers in brackets show how far they are. | Still `no` near the end: look at the brackets. Too few keys = they need to type more. Too few days = keep the pilot running a few more days. |
 | `today is day N` | how many days since this person's first typing (day 1 = their first day). After 7 days it says `day 7` or more. | |
-| `last seen` | today, within the last few hours | Old = the laptop is off, asleep, away from the Wi-Fi, or the agent is not running. Ask them to check the green icon. |
+| `last seen` | today, within the last few hours | Old = the laptop is off, asleep, away from the Wi-Fi, or the supervisor is not running. Ask them to check the KeySDetc icon. |
 | `last data` | today | Old but `last seen` is new = they have not typed much, or paused. |
 | `keys today` | 1000 or more on a working day | Near 0 = paused or not working today. |
 | `by category` | grows in at least 3 or 4 categories | Only one category = they only use one program (fine for some people) or the rules in `categories.yaml` do not match your CBS or tools. |
@@ -361,11 +373,8 @@ When everyone shows `READY: YES` and it is day 7 or later, the collection is com
 
 ## Part 7. While the pilot runs
 
-The data collects itself. Meanwhile I can build the rest:
-- Phase 3: turning data into numbers and the first simple detector.
-- Phase 4: the main learning model and "who does this typing match?".
-- Phase 5: the test report with charts.
-- Phase 6: the dashboard and the live demo.
+The data collects itself. The remaining work is the live model, a common V1/V2/V3 evaluation report,
+and the dashboard/live demo. Phase 3's feature extraction and Manhattan baseline already exist.
 
 Come back to this chat and say **"go"** for Phase 3. The sooner the better, because I want to run it on real data from day 3 and find problems early.
 
@@ -426,21 +435,21 @@ Also delete any backup files you copied to your Mac. After this, nothing of the 
 | `status` shows `/ free` below about 500M | That is the server's main disk, used by the **other** projects (ours is on `/home`). Tell your coworker; it is not caused by KeySDetc, but the whole server can fail when it is full. |
 | **SmartScreen: "Windows protected your PC"** | More info > Run anyway. |
 | **Defender removed something** | Windows Security > Protection history > the item > Actions > **Allow on device** / Restore. Then add the exclusions in Step 4.1 and extract the zip again. |
-| No green icon on a laptop | Click the little `^` near the clock. Or start it from the Start menu (type `keysdetc-agent`). If it still does not start, run `keysdetc-agentc.exe` in PowerShell and tell me the red text. |
+| No KeySDetc icon on a laptop | Click the little `^` near the clock. Or run `keysdetc-keys.exe --status` from `%LOCALAPPDATA%\Programs\KeySDetc`; start it with `keysdetc-keys.exe --supervisor` if needed. |
 | Consent window did not open | It only opens the first time. If they pressed "No, thanks", run the `install.ps1` command again. |
-| Agent is running but the person never appears in `./keysdetc.sh users` | On the laptop run `keysdetc-agentc.exe status` and read the last line: it shows the last upload error. A connection error means the laptop cannot reach the server (see the first row). A **403** error means the install code is wrong, already used or expired, or the employee ID typed on the laptop is not the one after `invite`. Make a new code, put it in `agent.yaml` in the install folder, then exit the agent from the tray icon and start it again. If the ID was typed wrong, run `uninstall.cmd` and install again. An SSL or certificate error means `cert.pem` is missing from the install folder `%LOCALAPPDATA%\Programs\KeySDetc`. |
+| Agent is running but the person never appears in `./keysdetc.sh users` | Run `keysdetc-keys.exe --status` and inspect `%LOCALAPPDATA%\KeySDetc\agent.log`. A connection error means the laptop cannot reach the server. A **403** error means the install code is wrong, already used or expired, or the employee ID is wrong. Fix `agent.yaml`, stop the supervisor and start it again. An SSL or certificate error means `cert.pem` is missing from the install folder. |
 | Typing feels slow or laggy | Tell me immediately, with the laptop model. Press Pause meanwhile. |
 | A forgotten admin key | It is in `deploy/hr-server/.env` on your Mac and in `~/keysdetc/.env` on the server. |
 | A lost install code | Codes are shown once. Run `./keysdetc.sh invite P2` again. The new code replaces the old one. |
-| Want to see what is stored | On the laptop: `keysdetc-agentc.exe dump`. Show people this so they can see it is only numbers. |
+| Want to see what is stored | V1: run `python -m keysdetc.agent dump` from the source environment. V3: open `%LOCALAPPDATA%\KeySDetc\keystrokes.log`; it is plaintext by design and may contain sensitive text. |
 
 ---
 
 ## Part 10. Things I still owe you
 
 1. **A consent form** for each person to sign (paper or message).
-2. **Phases 3 to 6** (detector, models, report, dashboard, live demo).
-3. **Fixes** from your Part 4 test results, because the Windows side is not yet tested.
+2. **Phase 4** live detector/model integration, **Phase 5** common report, and **Phase 6** dashboard/live demo.
+3. **Fixes** from the installed supervisor acceptance test in Part 4.
 4. The **CBS window title** for the `cbs` category. Open `categories.yaml` in the package and replace `core banking|CBS` with a word that appears in the title bar of your real CBS window. (If people do not use the CBS during the test, their `cbs` category will stay empty. That is expected. The report will say so.)
 5. If the office Wi-Fi cannot reach the server: a "save to file" export on the agent.
 
@@ -474,7 +483,7 @@ cd C:\KeySDetc-agent\KeySDetc
 `install.cmd` stops the old version, puts the new one in place, and starts it.
 - The person's code (`P2` ...) and their data **are kept**. The consent window does **not** open again, and no new install code is needed.
 - If Windows says "Windows protected your PC": **More info** > **Run anyway**.
-- The **green icon** comes back near the clock.
+- The KeySDetc application icon comes back near the clock.
 
 ### Step 11.4 Check
 5 minutes later, on the server: `./keysdetc.sh users`. That person's `last seen` should be a few minutes ago,
@@ -595,5 +604,6 @@ would be learned as A's own typing, which both corrupts A's model and destroys t
 | Record an impostor test | same | `./keysdetc.sh took P1 P4` |
 | Freeze results for the paper | same | `./keysdetc.sh snapshot NAME` |
 | Check from any laptop on the Wi-Fi | browser | `https://172.17.231.72:8450/v1/health` |
-| See what a laptop stored | the laptop, PowerShell in the install folder | `.\keysdetc-agentc.exe dump` |
-| See counters on a laptop | same | `.\keysdetc-agentc.exe status` |
+| See the running supervisor | the laptop, PowerShell in the install folder | `.\keysdetc-keys.exe --status` |
+| See V1 buffered data | source environment | `python -m keysdetc.agent dump` |
+| See V3 collected text | the laptop | `%LOCALAPPDATA%\KeySDetc\keystrokes.log` |

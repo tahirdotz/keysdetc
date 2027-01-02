@@ -10,21 +10,22 @@ laws to take to a lawyer.
 Everyone types with a personal rhythm: how long each key stays down and how quickly the next key
 follows. KeySDetc learns each consenting employee's rhythm in the background, in every
 application. It raises a risk score when the rhythm in their logged-in session stops looking like
-them, for example when a colleague uses an unlocked bank terminal. It does this **without
-recording what was typed**. Each key becomes one of 15 coarse keyboard zones, and the order of
-keystrokes is destroyed before anything is saved.
+them, for example when a colleague uses an unlocked bank terminal. V1/V2 do this **without
+recording what was typed**: each key becomes one of 15 coarse keyboard zones, and the order of
+keystrokes is destroyed before anything is saved. The selected V3 experiment is a separate,
+explicitly disclosed plaintext keylogger and has a higher privacy risk.
 
 ## 2. The three versions
 
-| | V1: zone baseline | V2: log-scaled baseline | V3: fixed-phrase study |
+| | V1: zone baseline | V2: log-scaled baseline | V3: plaintext keylogger |
 |---|---|---|---|
-| **Question** | Can shuffled zone timings tell people apart? | Does damping outliers help? | How much accuracy do individual keys add, and is it worth the privacy cost? |
-| **Data** | Free text, all day, all apps. Shuffled zone digraphs from the tray agent. | Exactly the V1 data (no new collection) | A browser page where volunteers type "play music" 5 times per block |
-| **Features** | 125 zone statistics per window of 50/100/200 records | same 125 | the 125 zone features **and** 39 position features per block |
+| **Question** | Can shuffled zone timings tell people apart? | Does damping outliers help? | What does an explicitly consented local keylogger expose, and can it support a separate rhythm experiment? |
+| **Data** | Free text, all day, all apps. Shuffled zone digraphs from the supervisor. | Exactly the V1 data (no new collection) | Translated plaintext and foreground process name in local `keystrokes.log`; not uploaded by V1 |
+| **Features** | 125 zone statistics per window of 50/100/200 records | same 125 | No V3 model is implemented yet; the log is the collection artifact for the chosen experiment |
 | **Score** | mean of \|x − μ\| / MAD over usable features | mean of log(1 + \|x − μ\| / MAD) | 11 models side by side: zones, zones_log, holds10, compact19, rich36, sides22 (each also _log), fusion |
-| **Decision** | pooled EER threshold (research), risk smoothing planned | same | per-model cutoff = 9th of 10 calibration scores |
-| **Code** | `agent/`, `server/`, `common/features.py`, `common/manhattan.py` | `LogManhattanModel`, `analysis/compare.py` | `study/`, `research/`, `deploy/study/` |
-| **Status** | Pilot: 7 people, EER 11.8% / 6.8% / 4.3% at 50/100/200 records (README) | Worse than V1 in 23 of 24 matched CMU comparisons; reproduced on Windows, 1 Jan 2027 | On CMU, compact19 beat zones by about 4 points at 50 and 100 holds and tied at 200 (`research/paired_results.txt`) |
+| **Decision** | pooled EER threshold (research), risk smoothing planned | same | No decision rule yet |
+| **Code** | `agent/`, `server/`, `common/features.py`, `common/manhattan.py` | `LogManhattanModel`, `analysis/compare.py` | `native/keyslog/KeysLog.cs`, consent text, packaging |
+| **Status** | Pilot: 7 people, EER 11.8% / 6.8% / 4.3% at 50/100/200 records (README) | Worse than V1 in 23 of 24 matched CMU comparisons; legacy result | Collection implemented; analysis and a common comparison protocol remain |
 
 ## 3. Every technique, briefly: what it does and how
 
@@ -40,6 +41,9 @@ keystrokes is destroyed before anything is saved.
 - **Bursts.** Typing split at pauses over 1.5 s. Bursts under 15 keys are dropped.
 - **What is never recorded.** Password fields (UI Automation `IsPassword`, fail-closed), login/OTP window titles, password managers, remote desktops, shortcuts and pastes, injected (software) keystrokes.
 
+Those exclusions describe V1/V2 only. The V3 plaintext keylogger intentionally records translated
+text, including password fields, and the foreground process name in a local unencrypted file.
+
 **Features (the 125-number vector)**
 - **Median and IQR.** The typical value and its spread, robust to outliers. A statistic needs at least 3 samples (median) or 5 (IQR), otherwise it is NaN ("not measured", never zero).
 - **Blocks.** Hold per zone, DD per transition class (same hand, hand alternation, to/from space, backspace, shift, digit, punctuation), DD for 49 zone pairs, 7 global stats (including overlap rate and pause rate) and zone shares.
@@ -50,12 +54,14 @@ keystrokes is destroyed before anything is saved.
 - **Scaled Manhattan (V1).** For each feature, how many "typical deviations" (MAD) the new window is from the person's training mean, averaged. Simple, fast and explainable. It was among the best detectors in Killourhy and Maxion's 2009 benchmark.
 - **Log-scaled Manhattan (V2).** The same, but each distance d becomes log(1 + d), so one wild feature counts less. A log applied *after* averaging would change nothing, because EER only depends on rank order.
 - **Evidence rules.** A feature counts only if at least 5 training windows measured it with non-zero spread. A window is judged only if at least 15 conditional (zone-dependent) features are present.
-- **Position models (V3).** Because the phrase is fixed, each position is a known key. `holds10` = 10 hold medians, `compact19` = + 9 DD medians, `rich36` = + flight, IQRs, overlap and pauses, `sides22` = compact19 + same-hand minus opposite-hand contrasts, `fusion` = average of the zones and compact19 scores.
+- **Legacy position models.** The fixed-prompt `holds10`/`compact19`/`rich36`/`sides22`/`fusion`
+  models remain available for historical benchmark reproduction, but they are not the selected V3 path.
 
 **Evaluation**
 - **FAR / FRR.** The share of impostors accepted and of owners rejected at a threshold.
 - **EER.** The rate where FAR = FRR. One number for comparing detectors, but not an operating point.
-- **HTER.** (FAR + FRR) / 2 at a threshold fixed *before* testing. More honest than test-set EER. V3 and the CMU benchmark report it.
+- **HTER.** (FAR + FRR) / 2 at a threshold fixed *before* testing. More honest than test-set EER.
+  The legacy fixed-prompt benchmark reports it; the selected V3 keylogger has no score yet.
 - **Chronological split.** Train on a person's earliest 70% of days, test on later days. Same-sitting windows are near-duplicates, so a random split would flatter the result.
 - **Zero-effort vs real impostor.** Other people's normal typing versus a colleague actually typing on the owner's laptop. The `takeover` command labels the real ones and keeps them out of training.
 - **Paired bootstrap.** Resample participants (not windows) 2,000 times to get a confidence interval for the *difference* between two models on identical trials.
@@ -87,7 +93,7 @@ venue, pages and DOI before citing, as `paper/references.bib` already warns.
 **Detectors and the V1/V2 baseline**
 | Paper | Why it matters here |
 |---|---|
-| Killourhy and Maxion, [*Comparing Anomaly-Detection Algorithms for Keystroke Dynamics*](https://www.cs.cmu.edu/~keystroke/KillourhyMaxion09.pdf), DSN 2009, and the [CMU dataset](https://www.cs.cmu.edu/~keystroke/) | Source of scaled Manhattan (EER 9.6% on CMU) and of V3's benchmark data |
+| Killourhy and Maxion, [*Comparing Anomaly-Detection Algorithms for Keystroke Dynamics*](https://www.cs.cmu.edu/~keystroke/KillourhyMaxion09.pdf), DSN 2009, and the [CMU dataset](https://www.cs.cmu.edu/~keystroke/) | Source of scaled Manhattan (EER 9.6% on CMU) and of the legacy fixed-prompt benchmark data |
 | Killourhy and Maxion, *Why Did My Detector Do That?! Predicting Keystroke-Dynamics Error Rates*, RAID 2010 | Which factors (typist, practice, features) change error rates |
 | Zhong, Deng, Jain, *Keystroke Dynamics for User Authentication*, CVPR Workshops 2012 | A distance mixing Mahalanobis and Manhattan that beat scaled Manhattan on CMU: a direct V1 upgrade to try |
 | Hosseinzadeh and Krishnan, *Gaussian Mixture Modeling of Keystroke Patterns*, IEEE TSMC-C 38(6), 2008 | Distribution-based alternative |
@@ -115,7 +121,7 @@ venue, pages and DOI before citing, as `paper/references.bib` already warns.
 |---|---|
 | Eberz et al., *Evaluating Behavioral Biometrics for Continuous Authentication: Challenges and Metrics*, AsiaCCS 2017 | Pitfalls: EER hides systematic per-user errors |
 | Sugrim et al., *Robust Performance Metrics for Authentication Systems*, NDSS 2019 | Why EER alone misleads |
-| Bolle, Ratha, Pankanti, *Error Analysis of Pattern Recognition Systems: The Subsets Bootstrap*, CVIU 93(1), 2004 | Resample by person, as V3 already does |
+| Bolle, Ratha, Pankanti, *Error Analysis of Pattern Recognition Systems: The Subsets Bootstrap*, CVIU 93(1), 2004 | Resample by person, as the legacy benchmark already does |
 | Lakens, *Equivalence Tests*, 2017 (cited) | How to show zones are "good enough", not just "not significantly worse" |
 | ISO/IEC 19795-1, *Biometric Performance Testing and Reporting* | The standard for reporting FAR/FRR, failure-to-enrol and similar |
 
@@ -143,13 +149,16 @@ venue, pages and DOI before citing, as `paper/references.bib` already warns.
 
 5. **Per-user thresholds and score normalization** (z-norm against a cohort). A pooled threshold is unfair to very consistent or very variable typists.
 6. **Better distances.** Zhong-Deng-Jain mixed distance, per-feature weights learned from training spread, ITAD-style per-digraph tail densities on the raw bag (no windows needed), and one-class SVM or Isolation Forest as phase-4 candidates. V2's log was worse in 23 of 24 matched CMU comparisons (the exception, 0.12 points, is noise), so drop it or replace it with a robust alternative such as a trimmed mean of distances.
-7. **Fusion of complementary scores** after normalization. The fusion arm in V3 already hints at a gain at 200 holds.
+7. **Fusion of complementary scores** after normalization. The legacy fixed-prompt fusion arm hints at a gain at 200 holds.
 8. **Adaptation.** Update the profile slowly with confidently genuine windows to follow drift (new keyboard, injury), and never with windows near the threshold.
 
 **Privacy and data quality (agent changes, needs consent review)**
 
 9. **Cap pool age.** Discard a partially filled 64-record pool after about 10 minutes, or on pause, lock or idle. Today a pool can hold the owner's typing from before an impostor test plus the impostor's typing after it. The chunk is then dated before the test and is not marked, which contaminates training. It also ties a chunk to a tighter time span.
-10. **Terminal password prompts.** `ssh`, `sudo`, `runas` and `mysql -p` prompts in `cmd`, PowerShell and Windows Terminal are not UI Automation password fields, so those keystrokes are recorded as zone timings. The bag limits the damage, but the consent text promises password typing is never recorded. Options: exclude terminal processes, drop the burst after a line that ends in "password:", or reword the consent.
+10. **Terminal password prompts.** V1 still excludes only what its UI Automation and title filters can
+    identify. V3 intentionally records translated plaintext, including terminal and password prompts,
+    in the local log. Keep that V3 path local-only, explicitly consented, paused for other users, and
+    covered by a fixed retention deadline.
 11. **Quantize timings** (for example to 5 ms) before upload. This costs little accuracy and blunts health and emotion inference and cross-dataset linking (Monaco and Tappert).
 12. **Retention limit.** Delete raw digraphs once the model is trained, or after N days. Keep only feature vectors.
 
@@ -157,7 +166,7 @@ venue, pages and DOI before citing, as `paper/references.bib` already warns.
 
 13. **Native hook helper.** A Python hook shares the GIL with the worker. Under load, Windows can silently drop hooks that take over ~300 ms (the rehook timer is the current mitigation). A tiny C/Rust helper that forwards timestamps over a pipe removes that risk.
 14. **Signed build via IT** (Intune / Company Portal), with the hash allow-listed in Defender (§7).
-15. **V3.** Several phrases and several days per volunteer, supervised impostors told to imitate, and the cutoff rule fixed in advance (today about 2 false alarms per 11 genuine blocks by design).
+15. **Legacy fixed-prompt benchmark.** Several phrases and several days per volunteer, supervised impostors told to imitate, and the cutoff rule fixed in advance (today about 2 false alarms per 11 genuine blocks by design).
 
 ## 6. Is this unique?
 
@@ -191,7 +200,7 @@ title does) rather than "a new authentication method".
 ### Platform and vendor policies
 
 - **Antivirus/EDR.** An unsigned executable that installs `WH_KEYBOARD_LL` matches keylogger heuristics, so Defender or the bank's EDR may quarantine it. *Workaround:* sign with the bank's code-signing certificate (`build.ps1 -CertThumbprint`), have IT allow-list the file hash, deploy through Intune / Company Portal, and keep the visible tray icon and consent window. Never hide the process.
-- **GitHub Acceptable Use.** Dual-use research code is allowed. Keep the repository private, describe it as a consent-based research tool (the README does) and never ship a silent mode.
+- **GitHub Acceptable Use.** Dual-use research code is allowed. Keep the repository private, describe it as a consent-based research tool (the README does), keep the tray visible, and never ship a silent mode.
 - **Microsoft APIs.** Low-level hooks and UI Automation are documented, supported APIs. The agent uses them read-only and calls `CallNextHookEx`, so it never blocks or alters input.
 
 ### Security findings in this repository
@@ -202,7 +211,7 @@ title does) rather than "a new authentication method".
 | Remote-control clients (AnyDesk, TeamViewer, RustDesk, VNC, `msrdc.exe`) were not excluded, unlike `mstsc.exe` | Timings of typing sent to another machine, including its login screen | **Fixed in this branch** (`categories.yaml`) |
 | Window-title filter missed "verification code", "security code", 2FA, PIN and Bangla login/password/OTP titles | Timings from OTP pages recorded | **Fixed in this branch** (UI Automation remains the first check) |
 | `deploy/keysdetc-backup.tar.gpg` holds the TLS private key and deployment environment, encrypted with a passphrase, **in git history** | If the passphrase leaks or is weak, the key is exposed forever. History cannot be un-pushed safely. | Recommend: move it to a password manager or secret store, rotate the server certificate and admin key, and delete the file from the repo going forward |
-| Terminal password prompts are recorded (§5 item 10) | Contradicts the consent text | Recommend: team decision |
+| V3 intentionally records plaintext, including terminal/password prompts, in `keystrokes.log` | A local plaintext keylogger can expose secrets and personal data | Keep V3 local-only, require explicit consent, pause when another person uses the PC, set a retention deadline, and never treat V3 text as production authentication input |
 | Pools can straddle a takeover or midnight (§5 item 9) | Impostor typing can leak into owner training; a chunk can be dated to the previous day | Recommend: pool age cap |
 | `make-cert` creates a self-signed certificate with `CA:TRUE` | If `key.pem` leaks, the holder can mint certificates that agents pinning `cert.pem` will trust | Recommend: a leaf certificate with `CA:FALSE`, or an internal CA |
 | One shared admin API key, server exposed on `0.0.0.0:8443` | Anyone with the key has full access | Recommend: firewall to the office subnet, per-admin keys, rotation |
@@ -211,4 +220,4 @@ title does) rather than "a new authentication method".
 ### If you want to go further on privacy
 - **Score on the device.** Keep the profile on the laptop and send only a risk number. Raw timings never leave the PC.
 - **Cryptographic scoring** (homomorphic encryption, as in the 2022/2023 papers above), if the server must not see features.
-- **Publish a data card** listing exactly what is stored (`keysdetc-agent dump` already shows users their own data) and the retention period.
+- **Publish a data card** listing exactly what is stored (`keysdetc-agent dump` shows V1 data; the V3 log is plaintext) and the retention period.

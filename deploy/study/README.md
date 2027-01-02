@@ -1,6 +1,6 @@
-# KeySDetc controlled study
+# KeySDetc legacy controlled study
 
-This service hosts the voluntary browser exercise at the root of its own HTTPS origin. The provided Linux user unit expects the study files under ~/keysdetc-study and reuses the existing Python 3.11 environment with FastAPI and Uvicorn, and the existing server certificate. It runs independently of the main ingest API. Run the packaging script from the repository to produce build/keysdetc-study.zip.
+This service hosts the voluntary browser fixed-prompt exercise at the root of its own HTTPS origin. It is retained for historical study compatibility and is not the normal V3 path: current V3 is the explicitly disclosed plaintext keylogger in the Windows tray supervisor. The provided Linux user unit expects the study files under ~/keysdetc-study and reuses the existing Python 3.11 environment with FastAPI and Uvicorn, and the existing server certificate. It runs independently of the main ingest API. Run the packaging script from the repository to produce build/keysdetc-study.zip.
 
 ## Operator workflow
 
