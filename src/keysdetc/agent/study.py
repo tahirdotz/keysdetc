@@ -101,8 +101,10 @@ def read_block(path: Path):
     return summarize(seconds)
 
 
-def submit(url: str, token: str, payload, ca_bundle=True):
+def submit(url: str, token: str, payload, ca_bundle=True, idempotency_key=None):
     headers = {"Authorization": "Bearer " + token}
+    if idempotency_key:
+        headers["Idempotency-Key"] = idempotency_key
     base = url.rstrip("/")
     r = requests.post(base + "/block/0", headers=headers, timeout=(5, 30), verify=ca_bundle)
     r.raise_for_status()

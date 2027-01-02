@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import getpass
+import json
 import logging
 import os
 import threading
@@ -125,7 +126,9 @@ def submit_block(path: str) -> bool:
         token = Path(_cfg.study_token_file).read_text(encoding="utf-8").strip()
         if not token:
             return False
-        submit(_cfg.study_url, token, read_block(Path(path)), _cfg.study_ca_bundle)
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        key = data.get("idempotency_key")
+        submit(_cfg.study_url, token, read_block(Path(path)), _cfg.study_ca_bundle, key)
         return True
     except Exception:
         log.exception("study submit failed")

@@ -198,7 +198,7 @@ def cmd_study_submit(cfg: AgentConfig, args) -> int:
         return 2
     try:
         payload = read_block(args.block)
-        state = submit(args.url, token, payload, args.ca_bundle)
+        state = submit(args.url, token, payload, args.ca_bundle, args.idempotency_key)
         print("Submitted block %d / %d (%s)." % (
             state["completed"], state["limit"], state["phase"]))
         return 0
@@ -230,6 +230,7 @@ def main(argv=None) -> int:
     token = ss.add_mutually_exclusive_group(required=True)
     token.add_argument("--token")
     token.add_argument("--token-file", type=Path)
+    ss.add_argument("--idempotency-key")
     ss.add_argument("--ca-bundle", default=True)
     args = p.parse_args(argv)
 
