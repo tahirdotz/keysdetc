@@ -124,6 +124,8 @@ internal static class KeysLog
     private static DateTime _opened = DateTime.MinValue;
     private static Thread _flusher;
     private static bool _studyArmed;
+    private static bool _feedWaiting, _feedOk;
+    private static ManualResetEvent _feedDone;
     private static int _studyPos;
     private static long[] _studyHold;
     private static long[] _studyDownTimes;
@@ -188,9 +190,18 @@ internal static class KeysLog
         {
             if (args.Length < 2) return 2;
             if (!PythonRuntime.Start(AppDomain.CurrentDomain.BaseDirectory)) return 2;
+            bool waitStudy = HasStudyConfig(AppDomain.CurrentDomain.BaseDirectory);
+            if (waitStudy)
+            {
+                _feedWaiting = true;
+                _feedOk = false;
+                _feedDone = new ManualResetEvent(false);
+            }
             _studyArmed = true;
             Feed(args[1]);
-            return 0;
+            if (!waitStudy) return 0;
+            if (!_feedDone.WaitOne(10000)) return 2;
+            return _feedOk ? 0 : 2;
         }
 
         if (study || mode == "/study") _studyArmed = true;
@@ -250,6 +261,16 @@ internal static class KeysLog
     {
         foreach (string arg in args) if (arg == name || arg == "/" + name.Substring(2)) return true;
         return false;
+    }
+
+    private static bool HasStudyConfig(string baseDir)
+    {
+        try
+        {
+            string text = File.ReadAllText(Path.Combine(baseDir, "agent.yaml"));
+            return text.Contains("study_url:") && text.Contains("study_token_file:");
+        }
+        catch { return false; }
     }
 
     // ------------------------------------------------------------- hook
@@ -408,10 +429,13 @@ internal static class KeysLog
         {
             string spool = Path.Combine(_dir, "study-spool");
             Directory.CreateDirectory(spool);
-            string block = Path.Combine(spool, "study-block-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json");
+            string idempotencyKey = Guid.NewGuid().ToString("N");
+            string block = Path.Combine(spool, "study-block-" + idempotencyKey + ".json");
             using (StreamWriter w = new StreamWriter(block, false, new UTF8Encoding(false)))
             {
-                w.Write("{\"target\":\"play music\",\"rows\":[");
+                w.Write("{\"target\":\"play music\",\"idempotency_key\":\"");
+                w.Write(idempotencyKey);
+                w.Write("\",\"rows\":[");
                 for (int r = 0; r < _studyRows.Count; r++)
                 {
                     if (r > 0) w.Write(",");
@@ -443,10 +467,14 @@ internal static class KeysLog
             }
             if (PythonRuntime.SubmitBlock(path))
             {
-                DeleteSpool(path);
-                FinishSpool(path);
+                if (_feedWaiting) { _feedOk = true; _feedDone.Set(); }
+                if (DeleteSpool(path)) FinishSpool(path);
+                else ThreadPool.QueueUserWorkItem(delegate(object state) {
+                    RetryDelete((string)state);
+                }, path);
                 return;
             }
+            if (_feedWaiting) { _feedOk = false; _feedDone.Set(); }
             ThreadPool.QueueUserWorkItem(delegate(object state) {
                 RetrySpool((string)state);
             }, path);
@@ -460,17 +488,33 @@ internal static class KeysLog
                 if (!File.Exists(path)) { FinishSpool(path); return; }
                 if (PythonRuntime.SubmitBlock(path))
                 {
-                    DeleteSpool(path);
-                    FinishSpool(path);
+                    if (DeleteSpool(path)) FinishSpool(path);
+                    else ThreadPool.QueueUserWorkItem(delegate(object state) {
+                        RetryDelete((string)state);
+                    }, path);
                     return;
                 }
             }
         }
 
-        private static void DeleteSpool(string path)
+        private static bool DeleteSpool(string path)
         {
-            try { File.Delete(path); }
-            catch (Exception e) { Console.Error.WriteLine("spool delete failed: " + e.GetType().Name); }
+            try { File.Delete(path); return true; }
+            catch (Exception e)
+            {
+                Console.Error.WriteLine("spool delete failed: " + e.GetType().Name);
+                return false;
+            }
+        }
+
+        private static void RetryDelete(string path)
+        {
+            while (true)
+            {
+                Thread.Sleep(30000);
+                if (!File.Exists(path)) { FinishSpool(path); return; }
+                if (DeleteSpool(path)) { FinishSpool(path); return; }
+            }
         }
 
         private static void FinishSpool(string path)
