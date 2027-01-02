@@ -1,6 +1,6 @@
 # Test V1, V2 and V3 on one Windows machine. Run from the project folder:
 #   powershell -ExecutionPolicy Bypass -File scripts\test-windows.ps1
-#   ... -Cmu          also run the V3 public benchmark (needs build\cmu\cmu.csv, see docs\WINDOWS_TESTING.md)
+#   ... -Cmu          also run the legacy fixed-prompt public benchmark (needs build\cmu\cmu.csv)
 # Nothing here reads your keyboard, installs the agent or contacts a server outside this PC.
 # Logs go to build\windows-test\<time>\. Exit code 0 means every step passed.
 param([switch]$Cmu)
@@ -69,10 +69,10 @@ Invoke-Step "V1 and V2 end to end (agent -> server -> analysis)" {
 }
 
 # ------------------------------------------------------------ V3
-Invoke-Step "V3 C# and Python parity tests" { & $py research\test_cmu_study.py -v }
+Invoke-Step "Legacy fixed-prompt parity tests" { & $py research\test_cmu_study.py -v }
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (Test-Path $csc) {
-    Invoke-Step "V3 PromptLab build and tests (C#)" {
+    Invoke-Step "Legacy PromptLab build and tests (C#)" {
         New-Item -ItemType Directory -Force -Path build | Out-Null
         & $csc /nologo /target:winexe /out:build\PromptLab.exe research\PromptLab.cs research\TimingFeatures.cs
         if ($LASTEXITCODE -eq 0) {
@@ -83,7 +83,7 @@ if (Test-Path $csc) {
 } else { Write-Host ".NET Framework C# compiler not found: skipping PromptLab." -ForegroundColor Yellow }
 Invoke-Step "V3 keylogger feed / Python summarize" {
     New-Item -ItemType Directory -Force -Path build\keyslog | Out-Null
-    & $csc /nologo /target:exe /optimize+ /platform:anycpu /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:build\keyslog\keysdetc-keys.exe native\keyslog\KeysLog.cs
+    & $csc /nologo /target:exe /optimize+ /platform:anycpu /r:System.Windows.Forms.dll /r:System.Drawing.dll /out:build\keyslog\keysdetc-keys.exe native\keyslog\KeysLog.cs native\keyslog\PythonRuntime.cs
     if ($LASTEXITCODE -ne 0) { throw "keylogger compile failed" }
     $feed = Join-Path $out "study-feed.txt"
     $ticks = 0
@@ -98,16 +98,16 @@ Invoke-Step "V3 keylogger feed / Python summarize" {
     Set-Content -Path $feed -Value $lines -Encoding ascii
     & .\build\keyslog\keysdetc-keys.exe --feed $feed
     if ($LASTEXITCODE -ne 0) { throw "keylogger feed failed" }
-    & $py -c "from pathlib import Path; from keysdetc.agent.study import read_block; p=max(Path.home().joinpath('AppData','Local','KeySDetc').glob('study-block-*.json'), key=lambda x:x.stat().st_mtime); q=read_block(p); print(len(q['zones']),len(q['positions']))"
+    & $py -c "from pathlib import Path; from keysdetc.agent.study import read_block; p=max(Path.home().joinpath('AppData','Local','KeySDetc','study-spool').glob('study-block-*.json'), key=lambda x:x.stat().st_mtime); q=read_block(p); print('legacy block:',len(q['zones']),len(q['positions']))"
 }
 
 if ($Cmu) {
     if (Test-Path build\cmu\cmu.csv) {
-        Invoke-Step "V3 CMU benchmark: zones vs positions" { & $py research\cmu_study.py build\cmu\cmu.csv }
-        Invoke-Step "V3 CMU benchmark: 19 vs 36 features" { & $py research\cmu_study.py build\cmu\cmu.csv --rich }
-        Invoke-Step "V3 CMU benchmark: all 11 models" { & $py research\paired.py build\cmu\cmu.csv }
+        Invoke-Step "Legacy CMU benchmark: zones vs positions" { & $py research\cmu_study.py build\cmu\cmu.csv }
+        Invoke-Step "Legacy CMU benchmark: 19 vs 36 features" { & $py research\cmu_study.py build\cmu\cmu.csv --rich }
+        Invoke-Step "Legacy CMU benchmark: all 11 models" { & $py research\paired.py build\cmu\cmu.csv }
     } else {
-        Write-Host "build\cmu\cmu.csv is missing. See docs\WINDOWS_TESTING.md, section 'V3 public benchmark'." -ForegroundColor Red
+        Write-Host "build\cmu\cmu.csv is missing. See docs\WINDOWS_TESTING.md, section 'Legacy fixed-prompt public benchmark'." -ForegroundColor Red
         $results.Add([pscustomobject]@{ Step = "V3 CMU benchmark"; Result = "FAIL"; Seconds = 0 })
     }
 }
