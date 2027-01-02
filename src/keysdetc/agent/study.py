@@ -39,6 +39,7 @@ def summarize(rows):
             records.append({"a": a, "b": b, "h": row[i], "d": row[i + 10],
                             "u": row[i + 10] - row[i]})
     holds = [row[i] for row in rows for i in range(10)]
+    h = [r["h"] for r in records]
     d = [r["d"] for r in records]
     u = [r["u"] for r in records]
     overlap = _fraction(u, lambda x: x < 0)
@@ -74,12 +75,12 @@ def summarize(rows):
     med = lambda xs: 1000 * _median(xs) if len(xs) >= 3 else None
     spread = lambda xs: 1000 * _iqr(xs) if len(xs) >= 5 else None
     zones = [med(xs) for xs in dwell] + [spread(xs) for xs in dwell]
-    zones += [x for xs in groups for x in (med(xs), spread(xs))]
+    zones += [med(xs) for xs in groups] + [spread(xs) for xs in groups]
     common = [0, 1, 2, 3, 4, 5, 8]
     for a in common:
         for b in common:
             zones.append(med([r["d"] for r in records if r["a"] == a and r["b"] == b]))
-    zones += [med(holds), spread(holds), med(d), spread(d), med(u), overlap, pause]
+    zones += [med(h), spread(h), med(d), spread(d), med(u), overlap, pause]
     zones += [len(xs) / len(records) for xs in dwell]
     return {"zones": zones, "positions": positions}
 
