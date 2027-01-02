@@ -31,7 +31,10 @@ if (-not $SkipTests) {
     .\.venv-win\Scripts\python -m pytest -q tests\agent
     if ($LASTEXITCODE -ne 0) { throw "self-test failed - not building (re-run with -SkipTests to build anyway)" }
 }
-.\.venv-win\Scripts\pyinstaller packaging\keysdetc-agent.spec --noconfirm --distpath dist --workpath build; Check "building the program"
+New-Item -ItemType Directory -Force -Path dist\KeySDetc | Out-Null
+Remove-Item -LiteralPath "dist\KeySDetc\keysdetc-agent.exe" -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath "dist\KeySDetc\keysdetc-agentc.exe" -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath "dist\KeySDetc\_internal" -Recurse -Force -ErrorAction SilentlyContinue
 Copy-Item src\keysdetc\agent\agent.example.yaml dist\KeySDetc\agent.example.yaml
 Copy-Item src\keysdetc\agent\categories.yaml   dist\KeySDetc\categories.yaml
 Copy-Item packaging\install.ps1, packaging\uninstall.ps1, packaging\install.cmd, packaging\uninstall.cmd dist\KeySDetc\
@@ -56,18 +59,30 @@ Check "compiling the keystroke log"
 $runtime = "dist\KeySDetc\python-runtime"
 New-Item -ItemType Directory -Force -Path $runtime\Lib\site-packages | Out-Null
 $base = (& py "-3.11" -c "import sys; print(sys.base_prefix)").Trim()
-Copy-Item (Join-Path $base "python311.dll"), (Join-Path $base "python3.dll"),
-          (Join-Path $base "vcruntime140.dll"), (Join-Path $base "vcruntime140_1.dll") $runtime -ErrorAction SilentlyContinue
+foreach ($dll in "python311.dll", "python3.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
+    $src = Join-Path $base $dll
+    if (-not (Test-Path $src)) { throw "required Python runtime DLL missing: $dll" }
+    Copy-Item $src $runtime
+}
 Copy-Item (Join-Path $base "Lib") $runtime -Recurse -Force
 Copy-Item (Join-Path $base "DLLs") $runtime -Recurse -Force
+Remove-Item -Recurse -Force (Join-Path $runtime "Lib\test") -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force (Join-Path $runtime "Lib\site-packages") -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $runtime\Lib\site-packages | Out-Null
 Copy-Item ".venv-win\Lib\site-packages\*" $runtime\Lib\site-packages -Recurse -Force
 Copy-Item "src\keysdetc" $runtime\Lib\site-packages\keysdetc -Recurse -Force
 Check "building the portable embedded Python runtime"
 
+New-Item -ItemType Directory -Force -Path build\keyslog | Out-Null
+& $csc /nologo /target:exe /platform:anycpu /out:build\keyslog\PythonRuntimeInitTest.exe native\keyslog\PythonRuntimeInitTest.cs
+Check "compiling the portable Python init smoke test"
+& build\keyslog\PythonRuntimeInitTest.exe
+Check "portable Python init smoke test"
+
 if ($CertThumbprint) {
     $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
     if (-not $signtool) { throw "signtool.exe not found - install the Windows SDK" }
-    foreach ($exe in "dist\KeySDetc\keysdetc-agent.exe", "dist\KeySDetc\keysdetc-agentc.exe", "dist\KeySDetc\keysdetc-keys.exe") {
+    foreach ($exe in "dist\KeySDetc\keysdetc-keys.exe") {
         & $signtool sign /sha1 $CertThumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 $exe
         if ($LASTEXITCODE -ne 0) { throw "signing failed: $exe" }
     }
