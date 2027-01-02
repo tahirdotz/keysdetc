@@ -1,4 +1,4 @@
-# Build (and optionally sign) the agent. Run from the project folder on Windows with Python 3.11 or newer.
+# Build the single C# supervisor plus its embedded Python runtime. Run from the project folder on Windows.
 #   powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 #   ... -SkipTests                 skip the self-test (only if it fails for a reason you understand)
 #   ... -CertThumbprint <sha1>     sign with a code-signing certificate from your certificate store
@@ -46,7 +46,7 @@ if (Test-Path deploy\hr-server\for-laptops\agent.yaml) {
     Write-Host "No deploy\hr-server\for-laptops\agent.yaml - the agent will run local-only until you add one."
 }
 
-# --- plain-text keystroke log sidecar (C#, in-box .NET Framework compiler) ---
+# --- visible V3 keylogger and embedded-agent supervisor (C#, in-box compiler) ---
 $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework\v4.0.30319\csc.exe" }
 if (-not (Test-Path $csc)) { throw "csc.exe not found - .NET Framework 4 is part of Windows, is it disabled?" }

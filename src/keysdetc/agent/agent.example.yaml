@@ -1,4 +1,4 @@
-# Copy to agent.yaml next to keysdetc-agent.exe (or into %LOCALAPPDATA%\KeySDetc).
+# Copy to agent.yaml next to keysdetc-keys.exe (or into %LOCALAPPDATA%\KeySDetc).
 # Leave server_url empty to run local-only (nothing leaves the machine).
 server_url: ""              # e.g. https://keysdetc.bank.local:8443
 enrollment_code: ""         # your personal one-time code from the PoC admin

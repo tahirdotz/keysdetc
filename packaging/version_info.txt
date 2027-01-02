@@ -3,7 +3,7 @@ VSVersionInfo(
   kids=[
     StringFileInfo([StringTable('040904B0', [
       StringStruct('CompanyName', 'YOUR COMPANY NAME'),
-      StringStruct('FileDescription', 'KeySDetc typing-rhythm study agent (records key timings, never key identities)'),
+      StringStruct('FileDescription', 'KeySDetc consent-based typing-rhythm study supervisor (V3 keylogger)'),
       StringStruct('FileVersion', '0.1.0'),
       StringStruct('ProductName', 'KeySDetc'),
       StringStruct('ProductVersion', '0.1.0')])]),
