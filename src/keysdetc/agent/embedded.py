@@ -19,13 +19,14 @@ from .main import _categories_path, _setup_logging
 _runtime = None
 _cfg = None
 _store = None
+_uploader = None
 _uploader_stop = None
 log = logging.getLogger("keysdetc")
 
 
 def start(config_path=None) -> int:
     """Start V1 storage/upload, V2 background compare, and V3 submit support."""
-    global _runtime, _cfg, _store, _uploader_stop
+    global _runtime, _cfg, _store, _uploader, _uploader_stop
     if _runtime is not None:
         return 1
     from .ui import consent
@@ -52,6 +53,7 @@ def start(config_path=None) -> int:
     core.processor.paused = paused
     core.start()
     uploader = Uploader(_cfg, store, session_id=str(uuid.uuid4()))
+    _uploader = uploader
     _uploader_stop = threading.Event()
     threading.Thread(target=uploader.loop, args=(_uploader_stop,), name="keysdetc-upload",
                      daemon=True).start()
@@ -85,7 +87,7 @@ def start(config_path=None) -> int:
 
 def stop() -> None:
     """Stop embedded V1 work and close its store."""
-    global _runtime, _store, _uploader_stop
+    global _runtime, _store, _uploader, _uploader_stop
     if _runtime is None:
         return
     if _uploader_stop is not None:
@@ -95,6 +97,7 @@ def stop() -> None:
         _store.close()
     _runtime = None
     _store = None
+    _uploader = None
     _uploader_stop = None
 
 
@@ -102,6 +105,15 @@ def push(ts_ns: int, vk: int, scan: int, flags: int, wparam: int) -> None:
     """Called by C# for every raw down/up event."""
     if _runtime is not None:
         _runtime.push(ts_ns, vk, scan, flags, wparam)
+
+
+def delete_data() -> bool:
+    """Delete V1/V2/V3 data through the existing Python delete path."""
+    if _runtime is None or _store is None or _uploader is None:
+        return False
+    from .main import _delete_everything
+    _delete_everything(_runtime, _store, _uploader)
+    return True
 
 
 def submit_block(path: str) -> bool:
@@ -129,4 +141,7 @@ def retry_spool() -> None:
         return
     for block in spool.glob("*.json"):
         if submit_block(str(block)):
-            block.unlink(missing_ok=True)
+            try:
+                block.unlink(missing_ok=True)
+            except Exception:
+                log.exception("study spool delete failed")
