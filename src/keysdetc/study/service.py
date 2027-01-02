@@ -30,6 +30,9 @@ def transaction(path):
         db.execute("""CREATE TABLE IF NOT EXISTS blocks(
             ticket INTEGER, step INTEGER, features TEXT, results TEXT, recorded INTEGER,
             PRIMARY KEY(ticket,step))""")
+        db.execute("""CREATE TABLE IF NOT EXISTS idempotency(
+            ticket INTEGER, step INTEGER, key TEXT, response TEXT,
+            UNIQUE(ticket,key), UNIQUE(ticket,step))""")
         yield db
 
 
@@ -99,7 +102,7 @@ def decide(db, subject, sample):
     return result
 
 
-def submit(path, token, step=None, payload=None):
+def submit(path, token, step=None, payload=None, idempotency_key=None):
     with transaction(path) as db:
         ticket = db.execute("SELECT id,subject,phase,used FROM tickets WHERE digest=? AND expires>?",
                             (digest(token), time.time())).fetchone()
@@ -112,6 +115,19 @@ def submit(path, token, step=None, payload=None):
             limit -= db.execute("SELECT COALESCE(sum(used),0) FROM tickets WHERE subject=? AND phase=? AND id<>?",
                                 (subject, phase, tid)).fetchone()[0]
         if step is not None:
+            if idempotency_key:
+                prior = db.execute(
+                    "SELECT step,response FROM idempotency WHERE ticket=? AND key=?",
+                    (tid, idempotency_key)).fetchone()
+                if prior:
+                    if prior[0] == step:
+                        return json.loads(prior[1])
+                    raise HTTPException(409, "Idempotency key used for another step.")
+                prior = db.execute(
+                    "SELECT key FROM idempotency WHERE ticket=? AND step=?",
+                    (tid, step)).fetchone()
+                if prior:
+                    raise HTTPException(409, "Step already has another idempotency key.")
             if step != used + 1 or step > limit:
                 raise HTTPException(409, "Already submitted or out of order.")
             validate(payload)
@@ -120,6 +136,11 @@ def submit(path, token, step=None, payload=None):
             db.execute("INSERT INTO blocks VALUES (?,?,?,?,?)", (tid, step, features, result, int(time.time())))
             db.execute("UPDATE tickets SET used=? WHERE id=?", (step, tid))
             used = step
+            response = {"phase": phase, "completed": used, "limit": limit}
+            if idempotency_key:
+                db.execute("INSERT INTO idempotency VALUES (?,?,?,?)",
+                           (tid, step, idempotency_key, json.dumps(response)))
+            return response
         return {"phase": phase, "completed": used, "limit": limit}
 
 
@@ -165,6 +186,9 @@ def create_app(path):
             raise HTTPException(403)
         if not 0 <= step <= 10:
             raise HTTPException(422)
+        idempotency_key = request.headers.get("idempotency-key", "")
+        if idempotency_key and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", idempotency_key):
+            raise HTTPException(422)
         buf = bytearray()
         async for part in request.stream():
             if len(buf) + len(part) > 8192:
@@ -175,6 +199,7 @@ def create_app(path):
         except (ValueError, RecursionError):
             raise HTTPException(422) from None
         from starlette.concurrency import run_in_threadpool
-        return await run_in_threadpool(submit, path, auth[7:], step or None, payload)
+        return await run_in_threadpool(
+            submit, path, auth[7:], step or None, payload, idempotency_key or None)
 
     return app
