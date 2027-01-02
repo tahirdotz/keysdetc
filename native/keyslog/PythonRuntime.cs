@@ -6,6 +6,7 @@ internal static class PythonRuntime
 {
     private static IntPtr _push;
     private static IntPtr _submit;
+    private static IntPtr _stop;
     private static bool _ready;
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
@@ -17,6 +18,10 @@ internal static class PythonRuntime
     private static extern void Py_SetPath(string path);
     [DllImport("python311.dll", CallingConvention = CallingConvention.Cdecl)]
     private static extern void Py_Initialize();
+    [DllImport("python311.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr PyEval_SaveThread();
+    [DllImport("python311.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void Py_Finalize();
     [DllImport("python311.dll", CallingConvention = CallingConvention.Cdecl)]
     private static extern int PyRun_SimpleString(
         [MarshalAs(UnmanagedType.LPStr)] string code);
@@ -40,6 +45,8 @@ internal static class PythonRuntime
     [DllImport("python311.dll", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr PyObject_Call(IntPtr callable, IntPtr args, IntPtr kwargs);
     [DllImport("python311.dll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int PyObject_IsTrue(IntPtr obj);
+    [DllImport("python311.dll", CallingConvention = CallingConvention.Cdecl)]
     private static extern int PyGILState_Ensure();
     [DllImport("python311.dll", CallingConvention = CallingConvention.Cdecl)]
     private static extern void PyGILState_Release(int state);
@@ -59,20 +66,43 @@ internal static class PythonRuntime
                    Path.Combine(runtime, "DLLs") + ";" +
                    Path.Combine(runtime, "Lib", "site-packages"));
         Py_Initialize();
+        PyEval_SaveThread();
+        int gil = PyGILState_Ensure();
         string config = Path.Combine(baseDir, "agent.yaml");
         string arg = File.Exists(config) ? "'" + config.Replace("\\", "\\\\").Replace("'", "\\'") + "'" : "None";
-        if (PyRun_SimpleString("import keysdetc.agent.embedded as _ke; _ke.start(" + arg + ")") != 0)
+        if (PyRun_SimpleString("import keysdetc.agent.embedded as _ke; _ke_start_result = _ke.start(" + arg + ")") != 0)
         {
             PyErr_Print();
+            PyGILState_Release(gil);
             return false;
         }
         IntPtr main = PyImport_AddModule("__main__");
+        IntPtr startResult = PyObject_GetAttrString(main, "_ke_start_result");
+        if (startResult == IntPtr.Zero || PyObject_IsTrue(startResult) == 0)
+        {
+            if (startResult != IntPtr.Zero) Py_DecRef(startResult);
+            PyGILState_Release(gil);
+            return false;
+        }
+        Py_DecRef(startResult);
         IntPtr module = PyObject_GetAttrString(main, "_ke");
-        if (module == IntPtr.Zero) { PyErr_Print(); return false; }
+        if (module == IntPtr.Zero)
+        {
+            PyErr_Print();
+            PyGILState_Release(gil);
+            return false;
+        }
         _push = PyObject_GetAttrString(module, "push");
         _submit = PyObject_GetAttrString(module, "submit_block");
+        _stop = PyObject_GetAttrString(module, "stop");
         Py_DecRef(module);
-        if (_push == IntPtr.Zero || _submit == IntPtr.Zero) { PyErr_Print(); return false; }
+        if (_push == IntPtr.Zero || _submit == IntPtr.Zero || _stop == IntPtr.Zero)
+        {
+            PyErr_Print();
+            PyGILState_Release(gil);
+            return false;
+        }
+        PyGILState_Release(gil);
         _ready = true;
         return true;
     }
@@ -99,18 +129,37 @@ internal static class PythonRuntime
         PyGILState_Release(gil);
     }
 
-    public static void SubmitBlock(string path)
+    public static bool SubmitBlock(string path)
     {
-        if (!_ready) return;
+        if (!_ready) return false;
         int gil = PyGILState_Ensure();
         IntPtr arg = PyUnicode_FromString(path);
         IntPtr tuple = PyTuple_New(1);
         SetTuple(tuple, 0, arg);
         IntPtr result = PyObject_Call(_submit, tuple, IntPtr.Zero);
+        bool ok = false;
+        if (result == IntPtr.Zero) PyErr_Print();
+        else
+        {
+            ok = PyObject_IsTrue(result) != 0;
+            Py_DecRef(result);
+        }
+        Py_DecRef(tuple);
+        PyGILState_Release(gil);
+        return ok;
+    }
+
+    public static void Stop()
+    {
+        if (!_ready) return;
+        int gil = PyGILState_Ensure();
+        IntPtr tuple = PyTuple_New(0);
+        IntPtr result = PyObject_Call(_stop, tuple, IntPtr.Zero);
         if (result == IntPtr.Zero) PyErr_Print();
         else Py_DecRef(result);
         Py_DecRef(tuple);
-        PyGILState_Release(gil);
+        Py_Finalize();
+        _ready = false;
     }
 
     private static void SetTuple(IntPtr tuple, int index, IntPtr item)
