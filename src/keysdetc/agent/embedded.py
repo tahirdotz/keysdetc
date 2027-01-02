@@ -22,12 +22,14 @@ _cfg = None
 _store = None
 _uploader = None
 _uploader_stop = None
+_uploader_thread = None
+_v2_control = None
 log = logging.getLogger("keysdetc")
 
 
 def start(config_path=None) -> int:
-    """Start V1 storage/upload, V2 background compare, and V3 submit support."""
-    global _runtime, _cfg, _store, _uploader, _uploader_stop
+    """Start embedded V1/V2 work for the native V3 keylogger supervisor."""
+    global _runtime, _cfg, _store, _uploader, _uploader_stop, _uploader_thread, _v2_control
     if _runtime is not None:
         return 1
     from .ui import consent
@@ -42,6 +44,7 @@ def start(config_path=None) -> int:
         emp = consent.ask_consent((ident or {}).get("employee_id") or getpass.getuser())
         if not emp:
             store.close()
+            _store = None
             return 0
         store.set_meta("identity", {"employee_id": emp,
                                     "consent_version": consent.CONSENT_VERSION,
@@ -56,8 +59,11 @@ def start(config_path=None) -> int:
     uploader = Uploader(_cfg, store, session_id=str(uuid.uuid4()))
     _uploader = uploader
     _uploader_stop = threading.Event()
-    threading.Thread(target=uploader.loop, args=(_uploader_stop,), name="keysdetc-upload",
-                     daemon=True).start()
+    _uploader_thread = threading.Thread(target=uploader.loop, args=(_uploader_stop,),
+                                        name="keysdetc-upload", daemon=True)
+    _uploader_thread.start()
+
+    _runtime = core
 
     def pause_event_loop() -> None:
         import ctypes
@@ -72,34 +78,39 @@ def start(config_path=None) -> int:
                                   "Local\\KeySDetcAgentPause")
         if handle:
             while k.WaitForSingleObject(handle, 0xFFFFFFFF) == 0:
-                core.set_paused(not core.recording)
-                store.set_meta("paused", not core.recording)
+                set_paused(not core.recording)
             k.CloseHandle(handle)
 
     threading.Thread(target=pause_event_loop, name="keysdetc-pause-event",
                      daemon=True).start()
-    _runtime = core
-
     from ..analysis import service
-    service.start(_cfg.data_path, _cfg.v2_database_url)
+    _v2_control = service.start(_cfg.data_path, _cfg.v2_database_url)
     retry_spool()
     return 1
 
 
 def stop() -> None:
     """Stop embedded V1 work and close its store."""
-    global _runtime, _store, _uploader, _uploader_stop
+    global _runtime, _store, _uploader, _uploader_stop, _uploader_thread, _v2_control
     if _runtime is None:
         return
     if _uploader_stop is not None:
         _uploader_stop.set()
     _runtime.stop()
+    if _uploader_thread is not None:
+        _uploader_thread.join(timeout=5)
+    if _v2_control is not None:
+        stop_event, thread = _v2_control
+        stop_event.set()
+        thread.join(timeout=5)
     if _store is not None:
         _store.close()
     _runtime = None
     _store = None
     _uploader = None
     _uploader_stop = None
+    _uploader_thread = None
+    _v2_control = None
 
 
 def push(ts_ns: int, vk: int, scan: int, flags: int, wparam: int) -> None:
@@ -108,8 +119,22 @@ def push(ts_ns: int, vk: int, scan: int, flags: int, wparam: int) -> None:
         _runtime.push(ts_ns, vk, scan, flags, wparam)
 
 
+def is_paused() -> bool:
+    """Return the native supervisor's current all-collection pause state."""
+    return _runtime is None or not _runtime.recording
+
+
+def set_paused(paused: bool) -> bool:
+    """Set and persist the pause state used by the embedded V1 processor."""
+    if _runtime is None or _store is None:
+        return False
+    _runtime.set_paused(bool(paused))
+    _store.set_meta("paused", bool(paused))
+    return True
+
+
 def delete_data() -> bool:
-    """Delete V1/V2/V3 data through the existing Python delete path."""
+    """Delete V1/V2 data and the native V3 log through the shared delete path."""
     if _runtime is None or _store is None or _uploader is None:
         return False
     from .main import _delete_everything
@@ -118,7 +143,7 @@ def delete_data() -> bool:
 
 
 def submit_block(path: str) -> bool:
-    """Submit a C#-written V3 block using existing Python study-submit."""
+    """Submit a legacy fixed-prompt block when compatibility study settings exist."""
     try:
         if _cfg is None or not _cfg.study_url or not _cfg.study_token_file:
             return False

@@ -8,7 +8,11 @@ internal static class PythonRuntime
     private static IntPtr _submit;
     private static IntPtr _stop;
     private static IntPtr _deleteData;
+    private static IntPtr _isPaused;
+    private static IntPtr _setPaused;
     private static bool _ready;
+
+    public static bool Ready { get { return _ready; } }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr LoadLibrary(string lpFileName);
@@ -98,9 +102,11 @@ internal static class PythonRuntime
         _submit = PyObject_GetAttrString(module, "submit_block");
         _stop = PyObject_GetAttrString(module, "stop");
         _deleteData = PyObject_GetAttrString(module, "delete_data");
+        _isPaused = PyObject_GetAttrString(module, "is_paused");
+        _setPaused = PyObject_GetAttrString(module, "set_paused");
         Py_DecRef(module);
         if (_push == IntPtr.Zero || _submit == IntPtr.Zero || _stop == IntPtr.Zero ||
-            _deleteData == IntPtr.Zero)
+            _deleteData == IntPtr.Zero || _isPaused == IntPtr.Zero || _setPaused == IntPtr.Zero)
         {
             PyErr_Print();
             PyGILState_Release(gil);
@@ -141,6 +147,44 @@ internal static class PythonRuntime
         IntPtr tuple = PyTuple_New(1);
         SetTuple(tuple, 0, arg);
         IntPtr result = PyObject_Call(_submit, tuple, IntPtr.Zero);
+        bool ok = false;
+        if (result == IntPtr.Zero) PyErr_Print();
+        else
+        {
+            ok = PyObject_IsTrue(result) != 0;
+            Py_DecRef(result);
+        }
+        Py_DecRef(tuple);
+        PyGILState_Release(gil);
+        return ok;
+    }
+
+    public static bool IsPaused()
+    {
+        if (!_ready) return false;
+        int gil = PyGILState_Ensure();
+        IntPtr tuple = PyTuple_New(0);
+        IntPtr result = PyObject_Call(_isPaused, tuple, IntPtr.Zero);
+        bool paused = false;
+        if (result == IntPtr.Zero) PyErr_Print();
+        else
+        {
+            paused = PyObject_IsTrue(result) != 0;
+            Py_DecRef(result);
+        }
+        Py_DecRef(tuple);
+        PyGILState_Release(gil);
+        return paused;
+    }
+
+    public static bool SetPaused(bool paused)
+    {
+        if (!_ready) return false;
+        int gil = PyGILState_Ensure();
+        IntPtr arg = PyLong_FromLong(paused ? 1 : 0);
+        IntPtr tuple = PyTuple_New(1);
+        SetTuple(tuple, 0, arg);
+        IntPtr result = PyObject_Call(_setPaused, tuple, IntPtr.Zero);
         bool ok = false;
         if (result == IntPtr.Zero) PyErr_Print();
         else

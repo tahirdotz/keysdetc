@@ -1,6 +1,7 @@
-// keysdetc-keys - plain-text keystroke log sidecar for keysdetc (low-level hook).
+// keysdetc-keys - visible, consent-based V3 keylogger and embedded agent supervisor.
 // Build:  packaging\build.ps1
-// Run:    keysdetc-keys.exe [--no-tray]   Status: keysdetc-keys.exe --status   Stop: keysdetc-keys.exe --stop
+// Run:    keysdetc-keys.exe --supervisor [--no-tray]
+// Status: keysdetc-keys.exe --status   Stop: keysdetc-keys.exe --stop
 using System;
 using System.Diagnostics;
 using System.Drawing;
@@ -17,10 +18,9 @@ internal static class KeysLog
     private const int WH_KEYBOARD_LL = 13;
     private const int WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101;
     private const int WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105;
-    private const int WM_TIMER = 0x0113, WM_QUIT = 0x0012, WM_HOTKEY = 0x0312;
+    private const int WM_TIMER = 0x0113;
     private const int WM_APP = 0x8000, WM_APP_STOP = WM_APP + 1;
     private const uint LLKHF_EXTENDED = 0x01, LLKHF_INJECTED = 0x10;
-    private const uint MOD_CONTROL = 0x2, MOD_SHIFT = 0x4;
     private const int VK_SHIFT = 0x10, VK_LSHIFT = 0xA0, VK_RSHIFT = 0xA1;
     private const int VK_CAPITAL = 0x14, VK_RETURN = 0x0D, VK_PACKET = 0xE7;
 
@@ -46,10 +46,6 @@ internal static class KeysLog
     private static extern bool PostThreadMessage(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")]
     private static extern UIntPtr SetTimer(IntPtr hWnd, UIntPtr nIDEvent, uint uElapse, IntPtr lpTimerFunc);
-    [DllImport("user32.dll")]
-    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
-    [DllImport("user32.dll")]
-    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     [DllImport("kernel32.dll")]
     private static extern uint GetCurrentThreadId();
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
@@ -100,8 +96,14 @@ internal static class KeysLog
     private static readonly string[] Special = new string[256];
     private static readonly EventWaitHandle Stop =
         new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\KeySDetcKeysStop");
+    private static readonly EventWaitHandle DeleteRequest =
+        new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\KeySDetcKeysDelete");
+    private static readonly EventWaitHandle DeleteDone =
+        new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\KeySDetcKeysDeleteDone");
     private static readonly EventWaitHandle AgentPause =
         new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\KeySDetcAgentPause");
+    private static readonly EventWaitHandle PausedState =
+        new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\KeySDetcKeysPaused");
     private static readonly object _sync = new object();
     private static readonly StringBuilder _buf = new StringBuilder();
     private static readonly Dictionary<int, long> _studyDown = new Dictionary<int, long>();
@@ -117,8 +119,11 @@ internal static class KeysLog
     private static IntPtr _hook = IntPtr.Zero;
     private static uint _tid;
     private static NotifyIcon _tray;
-    private static bool _paused, _quit;
+    private static volatile bool _paused;
+    private static bool _quit;
     private static bool _supervisor;
+    private static volatile bool _resetStudyPending;
+    private static long _captureAfterTick = long.MaxValue;
     private static StreamWriter _writer;
     private static string _dir, _path;
     private static DateTime _opened = DateTime.MinValue;
@@ -129,7 +134,6 @@ internal static class KeysLog
     private static int _studyPos;
     private static long[] _studyHold;
     private static long[] _studyDownTimes;
-    private static long _studyStart;
     private static IntPtr _studyWindow = IntPtr.Zero;
 
     static KeysLog()
@@ -186,14 +190,24 @@ internal static class KeysLog
             return IsRunning() ? 0 : 1;
         }
 
+        if (mode == "--delete-data" || mode == "/delete-data")
+        {
+            if (!IsRunning()) return 1;
+            DeleteDone.Reset();
+            DeleteRequest.Set();
+            return DeleteDone.WaitOne(30000) ? 0 : 1;
+        }
+
         if (mode == "--feed" || mode == "/feed")
         {
             if (args.Length < 2) return 2;
             string configPath = GetArg(args, "--config");
             if (string.IsNullOrEmpty(configPath))
                 configPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "agent.yaml");
-            if (!PythonRuntime.Start(AppDomain.CurrentDomain.BaseDirectory, configPath)) return 2;
             bool waitStudy = HasStudyConfig(configPath);
+            // A feed without study credentials is a synthetic compatibility test.
+            // It only writes a local legacy block and must not open a consent dialog.
+            if (waitStudy && !PythonRuntime.Start(AppDomain.CurrentDomain.BaseDirectory, configPath)) return 2;
             if (waitStudy)
             {
                 _feedWaiting = true;
@@ -205,6 +219,12 @@ internal static class KeysLog
             if (!waitStudy) return 0;
             if (!_feedDone.WaitOne(10000)) return 2;
             return _feedOk ? 0 : 2;
+        }
+
+        if (!supervisor)
+        {
+            Console.Error.WriteLine("The normal application must be started with --supervisor.");
+            return 2;
         }
 
         if (study || mode == "/study") _studyArmed = true;
@@ -223,13 +243,21 @@ internal static class KeysLog
                 return 2;
             }
 
+            _paused = PythonRuntime.IsPaused();
+            SetPausedState(_paused);
+            _resetStudyPending = true;
+            // Events seen while the consent window was open are deliberately
+            // discarded. The next event is the first event of the session.
+            _captureAfterTick = Stopwatch.GetTimestamp();
+
             _flusher = new Thread(Flusher);
             _flusher.IsBackground = true;
             _flusher.Start();
 
             ThreadPool.RegisterWaitForSingleObject(Stop, delegate { Quit(); }, null, Timeout.Infinite, false);
+            ThreadPool.RegisterWaitForSingleObject(DeleteRequest,
+                delegate { DeleteMyData(false); }, null, Timeout.Infinite, false);
             if (!noTray) MakeTray();
-            RegisterHotKey(IntPtr.Zero, 1, MOD_CONTROL | MOD_SHIFT, 0x42);
 
             SetTimer(IntPtr.Zero, UIntPtr.Zero, supervisor ? (uint)1000 : (uint)RehookMs, IntPtr.Zero);
 
@@ -237,11 +265,6 @@ internal static class KeysLog
             while (GetMessage(out msg, IntPtr.Zero, 0, 0) > 0)
             {
                 if (msg.message == WM_APP_STOP) break;
-                if (msg.message == WM_HOTKEY && msg.wParam.ToInt32() == 1)
-                {
-                    _studyArmed = true;
-                    continue;
-                }
                 if (msg.message == WM_TIMER) {
                     Rehook();
                     continue;
@@ -254,7 +277,7 @@ internal static class KeysLog
             lock (_sync) { _quit = true; }
             _flusher.Join(2000);
             if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
-            UnregisterHotKey(IntPtr.Zero, 1);
+            PausedState.Reset();
             if (supervisor) PythonRuntime.Stop();
         }
         return 0;
@@ -372,7 +395,6 @@ internal static class KeysLog
             if (!_studyArmed || injected || _studyDown.ContainsKey(vk)) return;
             if (_studyPos == 0)
             {
-                _studyStart = now;
                 _studyWindow = GetForegroundWindow();
             }
             else if (GetForegroundWindow() != _studyWindow)
@@ -470,6 +492,9 @@ internal static class KeysLog
 
         private static void SubmitSpool(string path)
         {
+            // A synthetic --feed without study credentials intentionally has no
+            // embedded runtime. Leave the legacy block on disk for inspection.
+            if (!PythonRuntime.Ready) return;
             lock (_spoolSync)
             {
                 if (_spoolRetry.ContainsKey(path)) return;
@@ -553,16 +578,23 @@ internal static class KeysLog
         while (true)
         {
             Thread.Sleep(250);
+            if (_resetStudyPending)
+            {
+                ResetStudyRepetition();
+                _resetStudyPending = false;
+            }
             RawEvent item;
             while (_rawQueue.TryDequeue(out item))
             {
+                if (item.Tick <= _captureAfterTick) continue;
                 long now = item.Tick;
                 long timestampNs = (long)(now * 1000000000.0 / Stopwatch.Frequency);
                 PythonRuntime.Push(timestampNs, item.Vk, item.Scan, item.Flags, item.Message);
+                if (_paused) continue;
                 if (item.Message == WM_KEYDOWN || item.Message == WM_SYSKEYDOWN)
                 {
                     OnStudyDown(item.Vk, now, (item.Flags & LLKHF_INJECTED) != 0);
-                    if (!_paused) OnKey(item.Vk, item.Scan, (uint)item.Flags);
+                    OnKey(item.Vk, item.Scan, (uint)item.Flags);
                 }
                 else OnStudyUp(item.Vk, now, (item.Flags & LLKHF_INJECTED) != 0);
             }
@@ -624,6 +656,23 @@ internal static class KeysLog
         catch (IOException) { _writer = null; }
     }
 
+    private static void CloseWriterLocked()
+    {
+        if (_writer == null) return;
+        _writer.Flush();
+        _writer.Dispose();
+        _writer = null;
+    }
+
+    private static void CloseWriterAndClearBuffer()
+    {
+        lock (_sync)
+        {
+            _buf.Length = 0;
+            CloseWriterLocked();
+        }
+    }
+
     private static string ForegroundName()
     {
         try
@@ -641,9 +690,8 @@ internal static class KeysLog
         ContextMenuStrip menu = new ContextMenuStrip();
         menu.Items.Add("Open log", null, delegate { OpenLog(); });
         menu.Items.Add("Status", null, delegate { ShowStatus(); });
-        menu.Items.Add("Arm block", null, delegate { _studyArmed = true; });
         menu.Items.Add("Pause / resume", null, delegate { PauseToggle(); });
-        menu.Items.Add("Delete my data", null, delegate { PythonRuntime.DeleteData(); });
+        menu.Items.Add("Delete my data", null, delegate { DeleteMyData(true); });
         menu.Items.Add("Stop", null, delegate { Quit(); });
 
         _tray = new NotifyIcon();
@@ -670,8 +718,59 @@ internal static class KeysLog
     private static void PauseToggle()
     {
         _paused = !_paused;
-        if (_supervisor) AgentPause.Set();
+        _resetStudyPending = true;
+        if (_supervisor)
+        {
+            if (!PythonRuntime.SetPaused(_paused))
+            {
+                _paused = !_paused;
+                MessageBox.Show("The embedded agent could not change its pause state.",
+                    "KeySDetc", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+        else AgentPause.Set();
+        SetPausedState(_paused);
         UpdateTray();
+    }
+
+    private static void SetPausedState(bool paused)
+    {
+        if (paused) PausedState.Set();
+        else PausedState.Reset();
+    }
+
+    private static bool DeleteMyData(bool confirm)
+    {
+        if (confirm && MessageBox.Show(
+            "Delete all KeySDetc data on this PC and the configured server?\n\n"
+            + "Recording will remain paused afterwards. This cannot be undone.",
+            "KeySDetc", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
+            MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
+
+        bool deleted = false;
+        try
+        {
+            _paused = true;
+            SetPausedState(true);
+            _resetStudyPending = true;
+            CloseWriterAndClearBuffer();
+            deleted = PythonRuntime.SetPaused(true);
+            if (_supervisor) deleted = PythonRuntime.DeleteData() && deleted;
+            try { File.Delete(_path); } catch { deleted = false; }
+            if (confirm)
+            {
+                UpdateTray();
+                MessageBox.Show(deleted ? "Your KeySDetc data was deleted and recording is paused."
+                                        : "Local deletion completed, but the embedded agent could not confirm every copy.",
+                                "KeySDetc", MessageBoxButtons.OK,
+                                deleted ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            }
+            return deleted;
+        }
+        finally
+        {
+            DeleteDone.Set();
+        }
     }
 
     private static void ShowStatus()
@@ -693,7 +792,13 @@ internal static class KeysLog
     private static string StatusText()
     {
         StringBuilder sb = new StringBuilder();
-        sb.Append(!IsRunning() ? "not running" : (_paused ? "paused" : "running"));
+        bool running = IsRunning();
+        bool paused = _paused;
+        if (running)
+        {
+            try { paused = PausedState.WaitOne(0); } catch { }
+        }
+        sb.Append(!running ? "not running" : (paused ? "paused" : "running"));
         sb.Append(", log: ");
         sb.Append(_path);
         try
