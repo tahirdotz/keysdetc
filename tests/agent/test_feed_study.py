@@ -21,6 +21,15 @@ def test_feed_end_to_end_local_study(tmp_path):
         pytest.skip("dist KeySDetc build missing")
     db = tmp_path / "study.db"
     data_dir = Path.home() / "AppData" / "Local" / "KeySDetc"
+    spool = data_dir / "study-spool"
+    backup = tmp_path / "spool-backup"
+    backup.mkdir()
+    existing = []
+    if spool.exists():
+        for block in spool.glob("*.json"):
+            target = backup / block.name
+            block.rename(target)
+            existing.append(target)
     store = Store(data_dir)
     store.set_meta("identity", {
         "employee_id": "test", "consent_version": CONSENT_VERSION, "consent_at": 0})
@@ -74,6 +83,15 @@ def test_feed_end_to_end_local_study(tmp_path):
         feed.write_text("\n".join(lines), encoding="ascii")
         result = subprocess.run([str(exe), "--feed", str(feed)], capture_output=True, text=True)
         assert result.returncode == 0
+        block = max(spool.glob("study-block-*.json"), key=lambda p: p.stat().st_mtime)
+        submit = subprocess.run(
+            [sys.executable, "-m", "keysdetc.agent", "study-submit",
+             "--block", str(block), "--url", "http://127.0.0.1:" + str(port),
+             "--token", token],
+            cwd=root, env={**__import__("os").environ, **env},
+            capture_output=True, text=True,
+        )
+        assert submit.returncode == 0, submit.stderr
         for _ in range(100):
             with sqlite3.connect(db) as conn:
                 count = conn.execute("SELECT COUNT(*) FROM blocks").fetchone()[0]
@@ -85,3 +103,9 @@ def test_feed_end_to_end_local_study(tmp_path):
         service.terminate()
         service.wait(timeout=5)
         config.unlink(missing_ok=True)
+        if spool.exists():
+            for block in spool.glob("*.json"):
+                block.unlink(missing_ok=True)
+        for block in existing:
+            spool.mkdir(parents=True, exist_ok=True)
+            block.rename(spool / block.name)
